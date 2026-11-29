@@ -44,6 +44,12 @@ for mod in "${GO_MODULES[@]}"; do
   }
   mapfile -t pkgs < <(sed '/^$/d' <<< "${kept}")
   if ((${#pkgs[@]} == 0)); then
+    # A pattern that excludes everything would otherwise switch the ratchet
+    # off for a module that has one.
+    if grep -qvE '^(#|[[:space:]]*$)' "${mod}/quality_baseline/coverage.txt" 2> /dev/null; then
+      echo "quality.sh: ${name}: no packages to measure, but quality_baseline/coverage.txt has entries: check GOQUALITY_COVERAGE_EXCLUDE" >&2
+      exit 2
+    fi
     echo "quality.sh: ${name}: no packages to measure yet" >&2
     continue
   fi

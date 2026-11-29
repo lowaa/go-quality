@@ -43,7 +43,8 @@ lint_go() { # lint_go MODULE_DIR
   # Every check, the style ones included: the defaults leave those out, and
   # revive.toml relies on staticcheck for naming and doc comment form. The
   # flag, not a staticcheck.conf, so no repo can drift from the set.
-  # ST1000 (a package doc comment) only where pkg.go.dev readers see it.
+  # ST1000 (a package doc comment) only on exported packages that aren't
+  # test helpers.
   check "${rel}: staticcheck" "${TOOLS_BIN}/staticcheck" -checks all,-ST1000 ./...
   mapfile -t exported < <(exported_packages)
   if ((${#exported[@]})); then
@@ -57,7 +58,7 @@ lint_go() { # lint_go MODULE_DIR
   popd > /dev/null
 }
 
-# The packages a reader of the published module sees: not internal ones,
+# The packages ST1000 applies to: exported ones, not internal ones,
 # commands, or test helpers (a package whose name ends in "test", such as
 # dbtest; so a package named latest is skipped too: exempting by name is
 # the price of needing no list). GOQUALITY_DOC_EXEMPT is an extended regexp of import paths to

@@ -2,7 +2,8 @@
 # Puts a repo on go-quality: copies template/ into it, pinned to a release,
 # then tidies its tools/go.mod. go-quality's files (the entrypoints, the pin,
 # the workflows, Dependabot) are overwritten; files the repo owns
-# (.gitignore, mutation_baseline/packages.txt) are only written when missing.
+# (.gitignore, mutation_baseline/packages.txt, CONTRIBUTING.md, CLAUDE.md)
+# are only written when missing.
 # Run it on a clean working tree and review the diff.
 #
 #   scripts/adopt.sh REPO_DIR VERSION    e.g. scripts/adopt.sh ../go-db v0.1.0
@@ -39,7 +40,7 @@ sha="$(git ls-remote https://github.com/lowaa/go-quality.git "refs/tags/${versio
   exit 1
 }
 
-owned=(.gitignore mutation_baseline/packages.txt)
+owned=(.gitignore mutation_baseline/packages.txt CONTRIBUTING.md CLAUDE.md)
 is_owned() { # is_owned PATH
   local o
   for o in "${owned[@]}"; do
@@ -55,7 +56,7 @@ is_owned() { # is_owned PATH
     continue
   fi
   mkdir -p "$(dirname "${dest}")"
-  sed -e "s#MODULE_PATH#${module}#g" -e "s/GOQUALITY_VERSION/${version}/g" -e "s/GOQUALITY_SHA/${sha}/g" \
+  sed -e "s#MODULE_PATH#${module}#g" -e "s#REPO_NAME#${module##*/}#g" -e "s/GOQUALITY_VERSION/${version}/g" -e "s/GOQUALITY_SHA/${sha}/g" \
     "${gq}/template/${rel}" > "${dest}"
   # The module cache drops the execute bit, so the source's can't be copied.
   [[ "${dest}" != *.sh ]] || chmod +x "${dest}"

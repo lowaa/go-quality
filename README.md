@@ -23,7 +23,8 @@ cd ../go-db
 | `goquality.env` | Optional settings, below. |
 | `quality_baseline/coverage.txt`, `mutation_baseline/` | The repo's own baselines. |
 | `.github/workflows/{ci,codeql,mutation}.yml` | Callers of go-quality's reusable workflows, pinned by SHA. |
-| `.github/dependabot.yml` | Weekly grouped updates with a two-week cooldown. In `tools/` it moves only the go-quality pin. |
+| `.github/dependabot.yml` | Weekly grouped updates, with a two-week cooldown for third-party ones. In `tools/` it moves only the go-quality pin. |
+| `CONTRIBUTING.md`, `CLAUDE.md` | Seeded when the repo has none. |
 
 The scripts need bash, GNU coreutils and docker (shellcheck runs from its pinned image), as on Linux and in CI. The first run builds the pinned tools into `~/.cache/go-quality/`, which takes a few minutes.
 
@@ -46,9 +47,10 @@ Sourced by the scripts, if the repo has one:
 |---|---|---|
 | `GOQUALITY_MODULES` | none | Nested modules to check too, space separated, relative to the root. Each needs a `go.mod`. Mutation testing and the uploaded govulncheck report cover only the root module. |
 | `GOQUALITY_COVERAGE_EXCLUDE` | none | Extended regexp of import paths left out of coverage, e.g. `/prototypes(/\|$)`. |
+| `GOQUALITY_TEST_EXTRA` | none | A script, relative to the root, that `test.sh` runs after the Go tests: a repo's other tests, such as an e2e suite. It runs in full even when `test.sh` is given `go test` arguments such as `-run`. |
 | `GOQUALITY_DOC_EXEMPT` | none | Extended regexp of import paths ST1000 skips, beyond `internal/`, commands and packages whose name ends in `test` (which, by name alone, includes one called `latest`). |
 
-Mutation tuning is in the environment, as before: `MUTATION_TIMEOUT_COEFFICIENT` (default 10), `MUTATION_WORKERS` (default up to 4) and `MUTATION_PACKAGE_TIMEOUT` (seconds, default 1500).
+Mutation tuning goes in `goquality.env` too, so CI gets it: `MUTATION_TIMEOUT_COEFFICIENT` (default 10), `MUTATION_WORKERS` (default up to 4) and `MUTATION_PACKAGE_TIMEOUT` (seconds, default 1500). The CI job's own limit is the `timeout-minutes` input of `reusable-mutation.yml` (default 120), set in the repo's `mutation.yml`.
 
 ### Changing go-quality and a repo together
 
@@ -58,6 +60,12 @@ Point the repo at a local checkout: `GOQUALITY_DIR=../go-quality ./test.sh`. Wit
 
 Tag `vX.Y.Z` on main. Before v1, a minor release may add a check or bump a tool that reports new findings: say so in the release notes, and each repo fixes them in the Dependabot pull request that brings it.
 
+The reusable workflows and the scripts meet at an interface, and a repo's two pins (the workflows' SHA and `tools/go.mod`) arrive in separate Dependabot pull requests. Keep that interface working across one release in either direction, or say in the release notes that both pull requests must be merged together. The interface covers:
+- the entrypoint names (`test.sh`, `quality.sh`, `scan.sh`, `mutation.sh`)
+- the report names (`govulncheck-root.sarif`, `gitleaks.sarif`)
+- the cache path (`~/.cache/go-quality`)
+- the variables the workflows set (`SCAN_REPORT_DIR`, `SCAN_BASE_REF`, `MUTATION_REPORT_DIR`)
+
 ## Lint
 
 `lint.sh` runs over the repo's Go modules and every shell script. **Any finding fails**: there is no baseline of old findings.
@@ -65,7 +73,7 @@ Tag `vX.Y.Z` on main. Before v1, a minor release may add a check or bump a tool 
 | Tool | Version | License | Checks |
 |---|---|---|---|
 | gofmt | the toolchain's | BSD-3-Clause | formatting |
-| staticcheck | 0.8.2 | MIT | every check, the style ones included (`-checks all`). ST1000, a package doc comment, only on the packages pkg.go.dev shows: not `internal/`, `main` or test helpers (a package named `*test`), nor `GOQUALITY_DOC_EXEMPT` |
+| staticcheck | 0.8.2 | MIT | every check, the style ones included (`-checks all`). ST1000, a package doc comment, only on exported packages, and not on test helpers (a package whose name ends in `test`, such as `dbtest`) or `GOQUALITY_DOC_EXEMPT` |
 | errcheck | 1.30.0 | MIT | an error dropped any way but `_ =` |
 | gosec | 2.30.0 | Apache-2.0 | security rules, not in tests; not G104 (errcheck's) |
 | gocognit | 1.3.0 | MIT | cognitive complexity over 20, not in tests |
