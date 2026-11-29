@@ -1,0 +1,54 @@
+name: reusable-codeql
+
+# GitHub code scanning for the Go code, on every change and weekly, as new
+# queries find things in code that hasn't changed.
+# Reusable: a repo calls it from its own codeql.yml, which sets the
+# triggers (README.md).
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: keys
+        shell: bash
+        run: |
+          {
+            echo "GOCACHE=${HOME}/.cache/go-build"
+            echo "GOMODCACHE=${HOME}/go/pkg/mod"
+          } >> "${GITHUB_ENV}"
+          prefix="go-${RUNNER_OS}-${RUNNER_ARCH}-$(go env GOVERSION)-"
+          {
+            echo "prefix=${prefix}"
+            echo "go=${prefix}${{ hashFiles('**/go.sum') }}"
+          } >> "${GITHUB_OUTPUT}"
+      # Restore only: reusable-go.yml's test job on main saves these.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.keys.outputs.go }}
+          restore-keys: ${{ steps.keys.outputs.prefix }}
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          languages: go
+          build-mode: autobuild
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          category: /language:go

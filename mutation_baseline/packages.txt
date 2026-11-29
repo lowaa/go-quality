@@ -1,0 +1,9 @@
+# The packages mutation.sh mutates by default, one package directory a line,
+# relative to the module root (./internal/ratchet). Not a pattern:
+# ./internal/... isn't one. Add a package here with its first tests, then run
+# `./mutation.sh --rebaseline --packages=<it>` to start its ratchet.
+./cmd/ratchet
+./internal/coverage
+./internal/gosrc
+./internal/gremlins
+./internal/ratchet

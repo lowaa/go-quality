@@ -1,0 +1,8 @@
+# Per-package mutation score (percent), ratcheted by `ratchet mutation`.
+# A score may rise; a fall of more than 2.0 points fails.
+
+./cmd/ratchet 100.0
+./internal/coverage 89.5
+./internal/gosrc 100.0
+./internal/gremlins 92.3
+./internal/ratchet 87.5

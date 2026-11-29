@@ -1,0 +1,78 @@
+name: reusable-mutation
+
+# Mutation testing is slow (a package's tests run once per mutant), so it runs
+# weekly or by hand, never on a pull request: a score that falls is a signal
+# to strengthen the tests, found while the change is still recent.
+#
+# Reusable: a repo calls it from its own mutation.yml, which sets the schedule
+# and passes a workflow_dispatch input through (README.md).
+on:
+  workflow_call:
+    inputs:
+      packages:
+        description: Package directories (comma separated, e.g. ./fsm) instead of mutation_baseline/packages.txt
+        type: string
+        required: false
+        default: ""
+      tools-cache-files:
+        description: As reusable-go.yml's, so the tools cache it saves is the one restored here.
+        type: string
+        default: tools/go.sum
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # Passed through the environment, not interpolated into the script.
+      PACKAGES: ${{ inputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: keys
+        shell: bash
+        env:
+          TOOLS_HASH: ${{ hashFiles(inputs.tools-cache-files) }}
+        run: |
+          {
+            echo "GOCACHE=${HOME}/.cache/go-build"
+            echo "GOMODCACHE=${HOME}/go/pkg/mod"
+          } >> "${GITHUB_ENV}"
+          prefix="go-${RUNNER_OS}-${RUNNER_ARCH}-$(go env GOVERSION)-"
+          {
+            echo "prefix=${prefix}"
+            echo "go=${prefix}${{ hashFiles('**/go.sum') }}"
+            echo "tools=tools-${prefix}${TOOLS_HASH}"
+          } >> "${GITHUB_OUTPUT}"
+      # Restore only: reusable-go.yml's test job on main saves these.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.keys.outputs.go }}
+          restore-keys: ${{ steps.keys.outputs.prefix }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-quality
+          key: ${{ steps.keys.outputs.tools }}
+      # A check, so a score that fell past the tolerance fails the run; the
+      # report is kept either way.
+      - run: ./mutation.sh ${PACKAGES:+--packages="${PACKAGES}"}
+        env:
+          MUTATION_REPORT_DIR: ${{ runner.temp }}/mutation-reports
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report
+          path: ${{ runner.temp }}/mutation-reports
+          if-no-files-found: warn
+          retention-days: 90
