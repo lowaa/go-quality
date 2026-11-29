@@ -15,3 +15,10 @@ for mod in "${GO_MODULES[@]}"; do
     go test -race ./... "$@"
   )
 done
+
+# A repo's tests that aren't Go, such as an e2e suite: GOQUALITY_TEST_EXTRA
+# names a script, relative to the repo root, run after the Go tests.
+if [[ -n "${GOQUALITY_TEST_EXTRA:-}" ]]; then
+  echo "== ${GOQUALITY_TEST_EXTRA}" >&2
+  bash "${REPO}/${GOQUALITY_TEST_EXTRA}"
+fi

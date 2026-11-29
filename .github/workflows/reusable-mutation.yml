@@ -14,6 +14,10 @@ on:
         type: string
         required: false
         default: ""
+      timeout-minutes:
+        description: The job's limit. A repo whose tests start containers needs more than the default.
+        type: number
+        default: 120
       tools-cache-files:
         description: As reusable-go.yml's, so the tools cache it saves is the one restored here.
         type: string
@@ -25,7 +29,7 @@ permissions:
 jobs:
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
       # Passed through the environment, not interpolated into the script.
       PACKAGES: ${{ inputs.packages }}
