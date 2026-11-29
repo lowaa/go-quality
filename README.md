@@ -47,7 +47,7 @@ Sourced by the scripts, if the repo has one:
 |---|---|---|
 | `GOQUALITY_MODULES` | none | Nested modules to check too, space separated, relative to the root. Each needs a `go.mod`. Mutation testing and the uploaded govulncheck report cover only the root module. |
 | `GOQUALITY_COVERAGE_EXCLUDE` | none | Extended regexp of import paths left out of coverage, e.g. `/prototypes(/\|$)`. |
-| `GOQUALITY_TEST_EXTRA` | none | A script, relative to the root, that `test.sh` runs after the Go tests: a repo's other tests, such as an e2e suite. |
+| `GOQUALITY_TEST_EXTRA` | none | A script, relative to the root, that `test.sh` runs after the Go tests: a repo's other tests, such as an e2e suite. It runs in full even when `test.sh` is given `go test` arguments such as `-run`. |
 | `GOQUALITY_DOC_EXEMPT` | none | Extended regexp of import paths ST1000 skips, beyond `internal/`, commands and packages whose name ends in `test` (which, by name alone, includes one called `latest`). |
 
 Mutation tuning goes in `goquality.env` too, so CI gets it: `MUTATION_TIMEOUT_COEFFICIENT` (default 10), `MUTATION_WORKERS` (default up to 4) and `MUTATION_PACKAGE_TIMEOUT` (seconds, default 1500). The CI job's own limit is the `timeout-minutes` input of `reusable-mutation.yml` (default 120), set in the repo's `mutation.yml`.
@@ -59,6 +59,12 @@ Point the repo at a local checkout: `GOQUALITY_DIR=../go-quality ./test.sh`. Wit
 ### Releasing
 
 Tag `vX.Y.Z` on main. Before v1, a minor release may add a check or bump a tool that reports new findings: say so in the release notes, and each repo fixes them in the Dependabot pull request that brings it.
+
+The reusable workflows and the scripts meet at an interface, and a repo's two pins (the workflows' SHA and `tools/go.mod`) arrive in separate Dependabot pull requests. Keep that interface working across one release in either direction, or say in the release notes that both pull requests must be merged together. The interface covers:
+- the entrypoint names (`test.sh`, `quality.sh`, `scan.sh`, `mutation.sh`)
+- the report names (`govulncheck-root.sarif`, `gitleaks.sarif`)
+- the cache path (`~/.cache/go-quality`)
+- the variables the workflows set (`SCAN_REPORT_DIR`, `SCAN_BASE_REF`, `MUTATION_REPORT_DIR`)
 
 ## Lint
 
