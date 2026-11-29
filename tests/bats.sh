@@ -9,7 +9,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 BATS_VERSION="v1.14.0"
 BATS_COMMIT="eb7f42f8d608ac693d7a4b67474f6714ea68cfc5"
 
-dir="${XDG_CACHE_HOME:-${HOME}/.cache}/go-quality/bats-core-${BATS_VERSION}"
+# Keyed by the commit, so a corrected pin never reuses an old checkout, and
+# checked on every run, so a cache restored from elsewhere is too.
+dir="${XDG_CACHE_HOME:-${HOME}/.cache}/go-quality/bats-core-${BATS_COMMIT}"
+if [[ -x "${dir}/bin/bats" && "$(git -C "${dir}" rev-parse HEAD 2> /dev/null)" != "${BATS_COMMIT}" ]]; then
+  rm -rf "${dir}"
+fi
 if [[ ! -x "${dir}/bin/bats" ]]; then
   mkdir -p "$(dirname "${dir}")"
   tmp="$(mktemp -d "${dir}.XXXXXX")"

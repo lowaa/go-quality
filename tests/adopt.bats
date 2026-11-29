@@ -110,3 +110,13 @@ adopt() { # adopt VERSION
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *"tools/tools.go"* ]]
 }
+
+@test "a go-quality reference the repin can't rewrite fails the adoption" {
+  adopt v0.9.0
+  sed -i "s#uses: lowaa/go-quality/\(.*\)@${sha_old} \# v0.9.0#uses: \"lowaa/go-quality/\1@${sha_old}\"#" "${repo}/.github/workflows/codeql.yml"
+  grep -qF "\"lowaa/go-quality/.github/workflows/reusable-codeql.yml@${sha_old}\"" "${repo}/.github/workflows/codeql.yml"
+
+  adopt v0.9.1
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *".github/workflows/codeql.yml: move these to v0.9.1"* ]]
+}

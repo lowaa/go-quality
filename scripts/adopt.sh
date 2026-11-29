@@ -64,6 +64,14 @@ repin() { # repin WORKFLOW_FILE
   sed -E "s#(uses: lowaa/go-quality/\.github/workflows/[A-Za-z0-9_.-]+\.yml)@[0-9a-f]{40}( \# v[0-9]+\.[0-9]+\.[0-9]+)?#\1@${sha} \# ${version}#" "$1" > "${tmp}"
   cat "${tmp}" > "$1"
   rm -f "${tmp}"
+  # A reference spelt otherwise (quoted, say) isn't rewritten: fail rather
+  # than leave the repo on the old release.
+  local stale
+  stale="$(grep -n 'lowaa/go-quality/\.github/workflows/' "$1" | grep -vF "@${sha} # ${version}" || true)"
+  if [[ -n "${stale}" ]]; then
+    printf 'adopt.sh: %s: move these to %s (%s) by hand:\n%s\n' "${1#"${repo}/"}" "${version}" "${sha}" "${stale}" >&2
+    return 1
+  fi
 }
 
 (cd "${gq}/template" && find . -type f -print0) | while IFS= read -r -d '' f; do
@@ -73,7 +81,7 @@ repin() { # repin WORKFLOW_FILE
     continue
   fi
   if [[ "${rel}" == .github/workflows/* && -e "${dest}" ]]; then
-    repin "${dest}"
+    repin "${dest}" || exit 1
     if ! diff -u --label "template/${rel}" --label "${rel}" <(render "${gq}/template/${rel}") "${dest}" > /dev/null; then
       echo "adopt.sh: kept ${rel} as the repo has it, pin moved to ${version}; how it differs from go-quality's template:" >&2
       diff -u --label "template/${rel}" --label "${rel}" <(render "${gq}/template/${rel}") "${dest}" >&2 || true
