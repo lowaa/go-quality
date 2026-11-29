@@ -25,6 +25,26 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - id: keys
+        shell: bash
+        run: |
+          {
+            echo "GOCACHE=${HOME}/.cache/go-build"
+            echo "GOMODCACHE=${HOME}/go/pkg/mod"
+          } >> "${GITHUB_ENV}"
+          prefix="go-${RUNNER_OS}-${RUNNER_ARCH}-$(go env GOVERSION)-"
+          {
+            echo "prefix=${prefix}"
+            echo "go=${prefix}${{ hashFiles('**/go.sum') }}"
+          } >> "${GITHUB_OUTPUT}"
+      # Restore only: reusable-go.yml's test job on main saves these.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.keys.outputs.go }}
+          restore-keys: ${{ steps.keys.outputs.prefix }}
       - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           languages: go

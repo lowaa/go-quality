@@ -50,7 +50,7 @@ base="${SCAN_BASE_REF:-}"
 [[ ! "${base}" =~ ^0+$ ]] || base=""
 
 for mod in "${GO_MODULES[@]}"; do
-  scan_go "${mod}" "$(module_name "${mod}" | tr '/' '_')"
+  scan_go "${mod}" "$(module_name "${mod}")"
 done
 scan_secrets
 echo "scan.sh: reports in ${SCAN_REPORT_DIR}" >&2

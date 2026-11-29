@@ -34,7 +34,15 @@ for mod in "${GO_MODULES[@]}"; do
   #
   # GOQUALITY_COVERAGE_EXCLUDE, an extended regexp of import paths, leaves
   # out packages whose coverage means nothing, such as compile-only stubs.
-  mapfile -t pkgs < <(cd "${mod}" && go list ./... | grep -v -E "${GOQUALITY_COVERAGE_EXCLUDE:-^$}" || true)
+  all="$(cd "${mod}" && go list ./...)"
+  rc=0
+  kept="$(grep -v -E "${GOQUALITY_COVERAGE_EXCLUDE:-^$}" <<< "${all}")" || rc=$?
+  # grep exits 1 when every package is excluded, and 2 on a bad pattern.
+  ((rc < 2)) || {
+    echo "quality.sh: GOQUALITY_COVERAGE_EXCLUDE is not a valid extended regexp" >&2
+    exit 2
+  }
+  mapfile -t pkgs < <(sed '/^$/d' <<< "${kept}")
   if ((${#pkgs[@]} == 0)); then
     echo "quality.sh: ${name}: no packages to measure yet" >&2
     continue

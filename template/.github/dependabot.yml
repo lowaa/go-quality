@@ -32,9 +32,13 @@ updates:
   # go-quality tested. A bump can report new findings: fix them in that pull
   # request. The reusable workflows' SHA moves with the actions above; the
   # two may differ for a while, as the workflows only run this repo's scripts.
+  # No cooldown: go-quality is our own release, tested before it's tagged.
   - package-ecosystem: gomod
     directories: ["/tools"]
     schedule:
       interval: weekly
     allow:
+      # The tool directive leaves it "// indirect" in tools/go.mod, which
+      # Dependabot skips unless told to include every dependency type.
       - dependency-name: "github.com/lowaa/go-quality"
+        dependency-type: "all"

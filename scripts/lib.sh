@@ -19,7 +19,13 @@ fi
 # Each module is checked against its own go.mod, as its users build it.
 # GOQUALITY_GOWORK names a go.work to use instead, for local work across
 # repos; CI never sets it.
-export GOWORK="${GOQUALITY_GOWORK:-off}"
+if [[ -n "${GOQUALITY_GOWORK:-}" ]]; then
+  # go needs an absolute path here.
+  GOWORK="$(realpath "${GOQUALITY_GOWORK}")"
+  export GOWORK
+else
+  export GOWORK=off
+fi
 
 # The cache key covers everything a build reads, the toolchain included, so
 # a version bump or a change to the ratchet CLI rebuilds, and nothing else
@@ -62,13 +68,20 @@ tools_build() {
 # tools/ holds only the go-quality pin, so it is never one of them.
 GO_MODULES=("${REPO}")
 for _mod in ${GOQUALITY_MODULES:-}; do
+  # A mistyped name would otherwise drop the module from every check.
+  [[ -f "${REPO}/${_mod}/go.mod" ]] || {
+    echo "goquality.env: GOQUALITY_MODULES names ${_mod}, which has no go.mod" >&2
+    exit 2
+  }
   GO_MODULES+=("${REPO}/${_mod}")
 done
 unset _mod
 
-# A module's name in reports: "root" for the repo's own, else its path.
+# A module's name in reports and file names: "root" for the repo's own, else
+# its path with / as _.
 module_name() { # module_name MODULE_DIR
   local rel="${1#"${REPO}"}"
   rel="${rel#/}"
-  echo "${rel:-root}"
+  rel="${rel:-root}"
+  echo "${rel//\//_}"
 }

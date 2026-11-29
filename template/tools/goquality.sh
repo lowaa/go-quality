@@ -4,9 +4,19 @@
 #
 #   tools/goquality.sh test|quality|mutation|scan [ARGS...]
 set -euo pipefail
+
+case "${1:-}" in
+  test | quality | mutation | scan) ;;
+  *)
+    echo "usage: tools/goquality.sh test|quality|mutation|scan [ARGS...]" >&2
+    exit 2
+    ;;
+esac
+gq="${GOQUALITY_DIR:-}"
+# Resolved before the cd, so a path relative to where it was run works.
+[[ -z "${gq}" ]] || gq="$(realpath "${gq}")"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-gq="${GOQUALITY_DIR:-}"
 if [[ -z "${gq}" ]]; then
   # list -m reports the directory only once the module is downloaded.
   GOWORK=off go -C tools mod download github.com/lowaa/go-quality

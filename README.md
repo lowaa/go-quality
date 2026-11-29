@@ -27,15 +27,26 @@ cd ../go-db
 
 The scripts need bash, GNU coreutils and docker (shellcheck runs from its pinned image), as on Linux and in CI. The first run builds the pinned tools into `~/.cache/go-quality/`, which takes a few minutes.
 
+### Moving a repo onto go-quality
+
+A repo that already has its own tooling (go-fsm's `tools/`) removes it first, as `adopt.sh` refuses to run while `tools/` holds anything but the pin:
+
+- `tools/` apart from `go.mod` and `go.sum`: the old CLI, scripts, `revive.toml` and `tools/quality_baseline/`. The tools module has no code any more, so it has no baseline.
+- `staticcheck.conf`: go-quality passes the checks on the command line, which overrides any config file.
+- `.github/actions/setup/`: the reusable workflows set up Go themselves.
+- Code scanning keeps alerts under the old SARIF categories (go-fsm's `govulncheck-go-fsm` and `govulncheck-tools`). go-quality uploads under `govulncheck` and `gitleaks`, so delete the old categories' alerts once the new ones appear.
+
+Then run `adopt.sh`, and move any repo-specific setting into `goquality.env`.
+
 ### Settings: `goquality.env`
 
 Sourced by the scripts, if the repo has one:
 
 | Variable | Default | |
 |---|---|---|
-| `GOQUALITY_MODULES` | none | Nested modules to check too, space separated, relative to the root. Only the root module's govulncheck report is uploaded in CI. |
+| `GOQUALITY_MODULES` | none | Nested modules to check too, space separated, relative to the root. Each needs a `go.mod`. Mutation testing and the uploaded govulncheck report cover only the root module. |
 | `GOQUALITY_COVERAGE_EXCLUDE` | none | Extended regexp of import paths left out of coverage, e.g. `/prototypes(/\|$)`. |
-| `GOQUALITY_DOC_EXEMPT` | none | Extended regexp of import paths ST1000 skips, beyond `internal/`, commands and `*test` packages. |
+| `GOQUALITY_DOC_EXEMPT` | none | Extended regexp of import paths ST1000 skips, beyond `internal/`, commands and packages whose name ends in `test` (which, by name alone, includes one called `latest`). |
 
 Mutation tuning is in the environment, as before: `MUTATION_TIMEOUT_COEFFICIENT` (default 10), `MUTATION_WORKERS` (default up to 4) and `MUTATION_PACKAGE_TIMEOUT` (seconds, default 1500).
 

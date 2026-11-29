@@ -59,14 +59,17 @@ lint_go() { # lint_go MODULE_DIR
 
 # The packages a reader of the published module sees: not internal ones,
 # commands, or test helpers (a package whose name ends in "test", such as
-# dbtest). GOQUALITY_DOC_EXEMPT is an extended regexp of import paths to
+# dbtest; so a package named latest is skipped too: exempting by name is
+# the price of needing no list). GOQUALITY_DOC_EXEMPT is an extended regexp of import paths to
 # leave out too.
 exported_packages() {
+  # The pattern reaches awk through ENVIRON: awk -v would strip its
+  # backslashes, so a\.b would match axb.
   go list -f '{{.ImportPath}} {{.Name}}' ./... |
-    awk -v exempt="${GOQUALITY_DOC_EXEMPT:-}" '
+    GOQUALITY_DOC_EXEMPT="${GOQUALITY_DOC_EXEMPT:-}" awk '
       $2 == "main" || $2 ~ /test$/ { next }
       $1 ~ /(^|\/)internal(\/|$)/ { next }
-      exempt != "" && $1 ~ exempt { next }
+      ENVIRON["GOQUALITY_DOC_EXEMPT"] != "" && $1 ~ ENVIRON["GOQUALITY_DOC_EXEMPT"] { next }
       { print $1 }'
 }
 
