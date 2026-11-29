@@ -14,7 +14,7 @@ cd ../go-db
 ./mutation.sh --rebaseline --packages=./a,./b   # and the mutation one, for the packages listed in mutation_baseline/packages.txt
 ```
 
-`adopt.sh` overwrites the files it writes, so run it on a clean tree and review the diff. A repo then carries:
+Run `adopt.sh` on a clean tree and review the diff. It overwrites go-quality's files (the entrypoints, the pin, Dependabot). A workflow that already exists keeps the repo's contents, since that is where a repo sets the reusable workflows' inputs (`timeout-minutes`, say): only its go-quality pin moves, and `adopt.sh` prints how it differs from the template, so a change go-quality makes there can be taken by hand. Rerun it with a new version to move a repo to that release. A repo then carries:
 
 | Path | |
 |---|---|
@@ -22,7 +22,7 @@ cd ../go-db
 | `tools/go.mod`, `tools/go.sum`, `tools/goquality.sh` | The pin. `goquality.sh` finds the pinned go-quality in the module cache and runs its script. |
 | `goquality.env` | Optional settings, below. |
 | `quality_baseline/coverage.txt`, `mutation_baseline/` | The repo's own baselines. |
-| `.github/workflows/{ci,codeql,mutation}.yml` | Callers of go-quality's reusable workflows, pinned by SHA. |
+| `.github/workflows/{ci,codeql,mutation}.yml` | Callers of go-quality's reusable workflows, pinned by SHA. The repo's to edit; `adopt.sh` moves only the pin. |
 | `.github/dependabot.yml` | Weekly grouped updates, with a two-week cooldown for third-party ones. In `tools/` it moves only the go-quality pin. |
 | `CONTRIBUTING.md`, `CLAUDE.md` | Seeded when the repo has none. |
 
@@ -126,6 +126,6 @@ gremlins changes the code one way at a time (`<` to `<=`, `+` to `-`, ...) and r
 
 go-quality checks itself with its own scripts: `./test.sh`, `./quality.sh`, `./scan.sh` and `./mutation.sh` at the root run `scripts/` on this repo, and CI calls the reusable workflows by local path. The tools are pinned by `go.mod`'s tool directives. `golang.org/x/tools` is held at v0.52.0, and Dependabot ignores it: govulncheck v1.7.0 built against v0.53.0 can't type-check the standard library. Lift both with the govulncheck release that builds against it.
 
-- Use testify.
+- Use testify. `scripts/` is tested with bats (`tests/`, run by `./test.sh` through `goquality.env`), with a pinned bats-core that `tests/bats.sh` fetches into the cache.
 - Do a negative run of every non-trivial test or check: break the code, and watch it fail.
 - Synchronise on events, locks or channels, never on timing.

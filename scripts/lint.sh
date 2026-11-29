@@ -39,7 +39,7 @@ lint_go() { # lint_go MODULE_DIR
 {{end}}{{range .IgnoredGoFiles}}{{$d}}/{{.}}
 {{end}}' ./... | sed '/^$/d')
   mapfile -t dirs < <(go list -f '{{.Dir}}' ./...)
-  check "${rel}: gofmt" gofmt_clean "${files[@]}"
+  check "${rel}: gofmt" gofmt_clean "$(module_gofmt)" "${files[@]}"
   # Every check, the style ones included: the defaults leave those out, and
   # revive.toml relies on staticcheck for naming and doc comment form. The
   # flag, not a staticcheck.conf, so no repo can drift from the set.
@@ -79,12 +79,21 @@ exported_packages() {
       { print $1 }'
 }
 
+# The gofmt of the toolchain that builds the module (its go directive, under
+# GOTOOLCHAIN=auto, as tools_build does), not whichever is first on PATH: an
+# older gofmt can't parse newer syntax, and formatting changes between
+# releases.
+module_gofmt() {
+  echo "$(GOTOOLCHAIN=auto go env GOROOT)/bin/gofmt"
+}
+
 # gofmt -l lists the unformatted files; one it can't parse is reported on
 # stderr instead. Either fails.
-gofmt_clean() { # gofmt_clean FILE...
-  local out err
+gofmt_clean() { # gofmt_clean GOFMT FILE...
+  local gofmt="$1" out err
+  shift
   err="$(mktemp)"
-  out="$(gofmt -l "$@" 2> "${err}")" || true
+  out="$("${gofmt}" -l "$@" 2> "${err}")" || true
   if [[ -n "${out}" || -s "${err}" ]]; then
     [[ -z "${out}" ]] || printf 'not gofmt-ed:\n%s\n' "${out}" >&2
     cat "${err}" >&2
@@ -113,13 +122,20 @@ lint_shell() {
     "${SHELLCHECK_IMAGE}" -x "${scripts[@]}"
 }
 
-tools_build
-for mod in "${GO_MODULES[@]}"; do
-  lint_go "${mod}"
-done
-lint_shell
+main() {
+  tools_build
+  for mod in "${GO_MODULES[@]}"; do
+    lint_go "${mod}"
+  done
+  lint_shell
 
-if ((${#failed[@]})); then
-  echo "lint.sh: failed: ${failed[*]}" >&2
-  exit 1
+  if ((${#failed[@]})); then
+    echo "lint.sh: failed: ${failed[*]}" >&2
+    exit 1
+  fi
+}
+
+# Sourced, it only defines the functions, for its tests.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main
 fi
