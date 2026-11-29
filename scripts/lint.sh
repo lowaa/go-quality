@@ -25,7 +25,7 @@ check() { # check NAME COMMAND...: run one linter, recording a failure
 }
 
 lint_go() { # lint_go MODULE_DIR
-  local mod="$1" rel files=() dirs=() exported=()
+  local mod="$1" rel files=() dirs=() exported=() nontest=()
   rel="${mod#"${REPO}"}"
   rel="${rel#/}"
   rel="${rel:-.}"
@@ -53,7 +53,12 @@ lint_go() { # lint_go MODULE_DIR
   check "${rel}: errcheck" "${TOOLS_BIN}/errcheck" -ignoregenerated ./...
   # Not the tests (gosec's default). G104, unhandled errors, is errcheck's.
   check "${rel}: gosec" "${TOOLS_BIN}/gosec" -quiet -exclude-generated -exclude=G104 "${dirs[@]}"
-  check "${rel}: gocognit" "${TOOLS_BIN}/gocognit" -test=false -over "${GOCOGNIT_OVER}" "${files[@]}"
+  # Not tests, where a table of cases reads fine at any score. -test=false
+  # only skips test files gocognit finds itself, not ones it's handed.
+  mapfile -t nontest < <(printf '%s\n' "${files[@]}" | grep -v '_test\.go$' || true)
+  if ((${#nontest[@]})); then
+    check "${rel}: gocognit" "${TOOLS_BIN}/gocognit" -over "${GOCOGNIT_OVER}" "${nontest[@]}"
+  fi
   check "${rel}: revive" "${TOOLS_BIN}/revive" -config "${GQ_DIR}/scripts/revive.toml" -formatter unix -set_exit_status "${files[@]}"
   popd > /dev/null
 }
