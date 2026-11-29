@@ -1,0 +1,19 @@
+name: mutation
+
+on:
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Package directories (comma separated) instead of mutation_baseline/packages.txt
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    uses: ./.github/workflows/reusable-mutation.yml
+    with:
+      packages: ${{ inputs.packages }}

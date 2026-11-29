@@ -1,0 +1,40 @@
+version: 2
+# One grouped pull request a week for patch and minor updates; a major update
+# comes on its own, since each needs its own migration and review. The
+# cooldown leaves a new release two weeks to be pulled if it turns out to be
+# bad or compromised.
+updates:
+  # The actions and go-quality's reusable workflows, all pinned by SHA.
+  - package-ecosystem: github-actions
+    directories: ["/"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # The library's own dependencies.
+  - package-ecosystem: gomod
+    directories: ["/"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      go:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # Only the go-quality pin: the tools' versions come from it, as the set
+  # go-quality tested. A bump can report new findings: fix them in that pull
+  # request. The reusable workflows' SHA moves with the actions above; the
+  # two may differ for a while, as the workflows only run this repo's scripts.
+  - package-ecosystem: gomod
+    directories: ["/tools"]
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "github.com/lowaa/go-quality"

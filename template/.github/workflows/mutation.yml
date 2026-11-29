@@ -1,0 +1,20 @@
+name: mutation
+
+# Slow, so weekly or by hand, never on a pull request.
+on:
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Package directories (comma separated) instead of mutation_baseline/packages.txt
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    uses: lowaa/go-quality/.github/workflows/reusable-mutation.yml@GOQUALITY_SHA # GOQUALITY_VERSION
+    with:
+      packages: ${{ inputs.packages }}

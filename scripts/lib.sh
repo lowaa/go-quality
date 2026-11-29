@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Sourced by the scripts beside it. A repo runs them from its root, through
+# its own thin test.sh/quality.sh/... (README.md): REPO is that root, and
+# GQ_DIR is this go-quality checkout, usually read-only in the module cache.
+# It builds the pinned tools (go.mod's tool directives) and the ratchet CLI
+# into a cache directory, and sets TOOLS_BIN to it.
+# shellcheck disable=SC2034 # TOOLS_BIN, GO_MODULES and GQ_DIR are for the scripts that source it
+
+GQ_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(pwd)"
+
+# A repo's settings, if it has any: GOQUALITY_MODULES,
+# GOQUALITY_COVERAGE_EXCLUDE, GOQUALITY_DOC_EXEMPT (README.md).
+if [[ -f "${REPO}/goquality.env" ]]; then
+  # shellcheck source=/dev/null # the calling repo's file
+  . "${REPO}/goquality.env"
+fi
+
+# Each module is checked against its own go.mod, as its users build it.
+# GOQUALITY_GOWORK names a go.work to use instead, for local work across
+# repos; CI never sets it.
+export GOWORK="${GOQUALITY_GOWORK:-off}"
+
+# The cache key covers everything a build reads, the toolchain included, so
+# a version bump or a change to the ratchet CLI rebuilds, and nothing else
+# does.
+tools_key() {
+  {
+    (cd "${GQ_DIR}" && GOWORK=off GOTOOLCHAIN=auto go env GOVERSION)
+    cat "${GQ_DIR}/go.mod" "${GQ_DIR}/go.sum"
+    find "${GQ_DIR}/cmd" "${GQ_DIR}/internal" -name '*.go' -not -name '*_test.go' -print0 2> /dev/null |
+      sort -z | xargs -0 -r cat
+  } | sha256sum | cut -c1-16
+}
+
+# The tools type-check with the go/types they were built with, so they must
+# be built by the module's own toolchain, or they reject newer language
+# features: GOTOOLCHAIN=auto fetches it where the installed Go is older.
+tools_build() {
+  local dir tmp
+  dir="${GOQUALITY_TOOLS_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/go-quality/tools-$(tools_key)}"
+  if [[ ! -f "${dir}/.built" ]]; then
+    echo "tools: building the pinned tools into ${dir}" >&2
+    mkdir -p "$(dirname "${dir}")"
+    tmp="$(mktemp -d "${dir}.XXXXXX")"
+    (
+      cd "${GQ_DIR}"
+      GOWORK=off GOTOOLCHAIN=auto go build -o "${tmp}/" tool ./cmd/ratchet
+    ) || {
+      rm -rf "${tmp}"
+      return 1
+    }
+    touch "${tmp}/.built"
+    # A concurrent run may have won the race; its directory is as good.
+    mv -T "${tmp}" "${dir}" 2> /dev/null || rm -rf "${tmp}"
+  fi
+  TOOLS_BIN="${dir}"
+}
+
+# The Go modules the scripts check: the repo's root module, and any nested
+# ones it names in GOQUALITY_MODULES (space separated, relative to the root).
+# tools/ holds only the go-quality pin, so it is never one of them.
+GO_MODULES=("${REPO}")
+for _mod in ${GOQUALITY_MODULES:-}; do
+  GO_MODULES+=("${REPO}/${_mod}")
+done
+unset _mod
+
+# A module's name in reports: "root" for the repo's own, else its path.
+module_name() { # module_name MODULE_DIR
+  local rel="${1#"${REPO}"}"
+  rel="${rel#/}"
+  echo "${rel:-root}"
+}

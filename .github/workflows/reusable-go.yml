@@ -1,0 +1,140 @@
+name: reusable-go
+
+# The reusable CI for a repo on go-quality: test, quality and scan, each a
+# thin wrapper around one of the repo's own scripts, so a run here and a
+# local run are the same command. A repo calls it from its ci.yml, pinned by
+# SHA (README.md). Pull requests from forks run with a read-only token and no
+# secrets: nothing below needs either, and the scan job skips its upload for
+# them.
+#
+# The setup steps are inline, not a composite action: a reusable workflow
+# can't name an action in its own repo at its own ref without hard-coding it.
+on:
+  workflow_call:
+    inputs:
+      tools-cache-files:
+        description: The files the built tools depend on, as hashFiles patterns (one a line). A repo's tools/go.sum pins go-quality, and so every tool.
+        type: string
+        default: tools/go.sum
+
+permissions:
+  contents: read
+
+jobs:
+  # Lint, then each module's tests.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # setup-go's own cache saves from any run, pull requests included,
+          # and every later run restores that one entry.
+          cache: false
+      - &keys
+        id: keys
+        shell: bash
+        env:
+          TOOLS_HASH: ${{ hashFiles(inputs.tools-cache-files) }}
+        run: |
+          {
+            echo "GOCACHE=${HOME}/.cache/go-build"
+            echo "GOMODCACHE=${HOME}/go/pkg/mod"
+          } >> "${GITHUB_ENV}"
+          prefix="go-${RUNNER_OS}-${RUNNER_ARCH}-$(go env GOVERSION)-"
+          {
+            echo "prefix=${prefix}"
+            echo "go=${prefix}${{ hashFiles('**/go.sum') }}"
+            echo "tools=tools-${prefix}${TOOLS_HASH}"
+          } >> "${GITHUB_OUTPUT}"
+      # An older entry still saves most of the dependency compile: the build
+      # cache is content-addressed.
+      - &go-restore
+        id: go-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.keys.outputs.go }}
+          restore-keys: ${{ steps.keys.outputs.prefix }}
+      # No restore-keys: these are the linters and scanners, so only binaries
+      # built from exactly this checkout's pins are used. A pull request that
+      # changes them builds its own.
+      - &tools-restore
+        id: tools-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-quality
+          key: ${{ steps.keys.outputs.tools }}
+      - run: ./test.sh
+      # Only main saves the caches, so a pull request can't plant an entry
+      # that later runs restore.
+      - if: github.event_name == 'push' && steps.go-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.keys.outputs.go }}
+      - if: github.event_name == 'push' && steps.tools-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-quality
+          key: ${{ steps.keys.outputs.tools }}
+
+  # The coverage ratchet, on its own runner: it runs the tests again.
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *setup-go
+      - *keys
+      - *go-restore
+      - *tools-restore
+      - run: ./quality.sh
+
+  # govulncheck and gitleaks, uploaded to code scanning. Report-only: a
+  # finding shows as an alert, it doesn't fail the run.
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # gitleaks reads every commit since SCAN_BASE_REF.
+          fetch-depth: 0
+      - *setup-go
+      - *keys
+      - *go-restore
+      - *tools-restore
+      - run: ./scan.sh
+        env:
+          SCAN_REPORT_DIR: ${{ runner.temp }}/security-reports
+          # A pull request's base, or the commit a push to main moved from,
+          # so every commit pushed is scanned.
+          SCAN_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # One upload per report, as code scanning needs a category for each.
+      # Only the root module's govulncheck report is uploaded; a repo with
+      # nested modules (GOQUALITY_MODULES) gets theirs in the job's output.
+      - if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: ${{ runner.temp }}/security-reports/govulncheck-root.sarif
+          category: govulncheck
+      - if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: ${{ runner.temp }}/security-reports/gitleaks.sarif
+          category: gitleaks
