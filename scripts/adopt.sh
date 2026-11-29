@@ -61,13 +61,14 @@ render() { # render TEMPLATE_FILE
 repin() { # repin WORKFLOW_FILE
   local tmp
   tmp="$(mktemp)"
-  sed -E "s#(uses: lowaa/go-quality/\.github/workflows/[A-Za-z0-9_.-]+\.yml)@[0-9a-f]{40}( \# v[0-9]+\.[0-9]+\.[0-9]+)?#\1@${sha} \# ${version}#" "$1" > "${tmp}"
+  sed -E "s#(uses: lowaa/go-quality/\.github/workflows/[A-Za-z0-9_.-]+\.yml)@[0-9a-f]{40}( \# v[0-9]+\.[0-9]+\.[0-9]+)?#\1@${sha} \# ${version}#g" "$1" > "${tmp}"
   cat "${tmp}" > "$1"
   rm -f "${tmp}"
   # A reference spelt otherwise (quoted, say) isn't rewritten: fail rather
-  # than leave the repo on the old release.
+  # than leave the repo on the old release. Each pinned reference is checked,
+  # not each line, and a mention without a pin (a comment's URL) is none.
   local stale
-  stale="$(grep -n 'lowaa/go-quality/\.github/workflows/' "$1" | grep -vF "@${sha} # ${version}" || true)"
+  stale="$(grep -noE 'lowaa/go-quality/\.github/workflows/[A-Za-z0-9_.-]+\.yml@[^[:space:]"'"'"']+' "$1" | grep -vE "@${sha}\$" || true)"
   if [[ -n "${stale}" ]]; then
     printf 'adopt.sh: %s: move these to %s (%s) by hand:\n%s\n' "${1#"${repo}/"}" "${version}" "${sha}" "${stale}" >&2
     return 1

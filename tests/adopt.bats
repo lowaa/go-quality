@@ -120,3 +120,20 @@ adopt() { # adopt VERSION
   [[ "${status}" -eq 1 ]]
   [[ "${output}" == *".github/workflows/codeql.yml: move these to v0.9.1"* ]]
 }
+
+@test "every go-quality reference on a line moves, and a mention without a pin is left alone" {
+  adopt v0.9.0
+  wf="${repo}/.github/workflows/extra.yml"
+  printf '%s\n' "# see https://github.com/lowaa/go-quality/.github/workflows/reusable-go.yml" \
+    "jobs: { a: { uses: lowaa/go-quality/.github/workflows/reusable-go.yml@${sha_old} }, b: { uses: lowaa/go-quality/.github/workflows/reusable-codeql.yml@${sha_old} } }" > "${wf}"
+  # extra.yml isn't one of the template's, so give the template one to match.
+  mkdir -p "${BATS_TEST_TMPDIR}/gq"
+  cp -r "${GQ}/." "${BATS_TEST_TMPDIR}/gq"
+  cp "${wf}" "${BATS_TEST_TMPDIR}/gq/template/.github/workflows/extra.yml"
+
+  run bash "${BATS_TEST_TMPDIR}/gq/scripts/adopt.sh" "${repo}" v0.9.1
+  [[ "${status}" -eq 0 ]]
+  ! grep -qF "${sha_old}" "${wf}"
+  [[ "$(grep -o "@${sha_new}" "${wf}" | wc -l)" -eq 2 ]]
+  grep -qF "# see https://github.com/lowaa/go-quality/.github/workflows/reusable-go.yml" "${wf}"
+}
