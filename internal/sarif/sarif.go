@@ -26,9 +26,12 @@ type Deduper struct {
 
 // Dedupe reads one SARIF log from r and writes it to w with each result's
 // uniqueItems arrays deduplicated, keeping the first of equal items in
-// order. Items are equal when their JSON is, as the schema validator
-// compares them. Everything else is written as read, but for object key
-// order and indentation.
+// order. Items are equal when their JSON is, whatever their key order, as
+// the schema validator compares them, but for numbers, which compare as
+// written: 1 and 1.0 differ here, where the validator calls them equal.
+// govulncheck writes only integers, and a kept duplicate fails the upload
+// loudly, where a wrongly dropped item would lose data unseen. Everything
+// else is written as read, but for object key order and indentation.
 func (d *Deduper) Dedupe(r io.Reader, w io.Writer) error {
 	dec := json.NewDecoder(r)
 	// Numbers stay as written, rather than going through float64.
