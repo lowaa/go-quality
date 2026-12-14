@@ -1,0 +1,85 @@
+#!/usr/bin/env bats
+# scripts/scan.sh's govulncheck step, sourced from a scratch module, with a
+# stub govulncheck that writes a recorded report: what it publishes is what
+# code scanning's upload accepts. jq checks the reports, independently of
+# the Go that wrote them.
+
+setup_file() {
+  GQ="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
+  export TOOLS_BIN="${BATS_FILE_TMPDIR}/bin"
+  (cd "${GQ}" && GOWORK=off go build -o "${TOOLS_BIN}/" ./cmd/sarif)
+}
+
+setup() {
+  GQ="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
+  # govulncheck v1.7.0's report on go-server-kit, cut to one advisory whose
+  # result has each of its five call stacks twice.
+  recorded="${BATS_TEST_DIRNAME}/testdata/govulncheck-duplicate-stacks.sarif"
+  mod="${BATS_TEST_TMPDIR}/widget"
+  mkdir -p "${mod}"
+  printf 'module example.com/widget\n\ngo 1.21\n' > "${mod}/go.mod"
+  cd "${mod}"
+  # shellcheck source=../scripts/scan.sh
+  . "${GQ}/scripts/scan.sh"
+  SCAN_REPORT_DIR="${BATS_TEST_TMPDIR}/reports"
+  mkdir -p "${SCAN_REPORT_DIR}"
+  report="${SCAN_REPORT_DIR}/govulncheck-root.sarif"
+}
+
+govulncheck_writes() { # govulncheck_writes FILE [EXIT_CODE]
+  printf '#!/usr/bin/env bash\ncat "%s"\nexit %s\n' "$1" "${2:-0}" > "${TOOLS_BIN}/govulncheck"
+  chmod +x "${TOOLS_BIN}/govulncheck"
+}
+
+@test "the recorded report has duplicate stacks, which code scanning rejects" {
+  run jq -e '[.runs[].results[].stacks | length != (unique | length)] | any' "${recorded}"
+  [[ "${status}" -eq 0 ]]
+}
+
+@test "scan_go publishes each result's stacks once, keeping every distinct stack" {
+  govulncheck_writes "${recorded}"
+
+  run scan_go "${mod}" root
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "sarif: dropped 5 duplicate items" ]]
+
+  # Unique stacks, as the SARIF schema's uniqueItems requires.
+  run jq -e '[.runs[].results[].stacks | length == (unique | length)] | all' "${report}"
+  [[ "${status}" -eq 0 ]]
+  # The same distinct stacks, results and rules as govulncheck wrote.
+  distinct='[.runs[] | .tool.driver.rules, (.results[] | .ruleId, (.stacks | unique), .codeFlows)]'
+  [[ "$(jq -S "${distinct}" "${report}")" == "$(jq -S "${distinct}" "${recorded}")" ]]
+  [[ ! -e "${report}.tmp" ]]
+}
+
+@test "scan_go keeps stacks that differ only below their message" {
+  # The recorded stacks each have their own message; govulncheck names a
+  # stack by its vulnerable function, so two paths to one function share it.
+  jq '.runs[0].results[0].stacks |= . + [.[0] | .frames[0].location.physicalLocation.region.startLine += 1]' \
+    "${recorded}" > "${BATS_TEST_TMPDIR}/same-message.sarif"
+  govulncheck_writes "${BATS_TEST_TMPDIR}/same-message.sarif"
+
+  run scan_go "${mod}" root
+  [[ "${status}" -eq 0 ]]
+  [[ "$(jq '.runs[0].results[0].stacks | length' "${report}")" -eq 6 ]]
+}
+
+@test "scan_go leaves no report when govulncheck fails" {
+  govulncheck_writes "${recorded}" 1
+
+  run scan_go "${mod}" root
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"scan.sh: govulncheck or its report's clean-up failed in root"* ]]
+  [[ ! -e "${report}" && ! -e "${report}.tmp" ]]
+}
+
+@test "scan_go leaves no report when govulncheck's isn't SARIF" {
+  printf 'not json\n' > "${BATS_TEST_TMPDIR}/broken"
+  govulncheck_writes "${BATS_TEST_TMPDIR}/broken"
+
+  run scan_go "${mod}" root
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"sarif: reading SARIF"* ]]
+  [[ "${output}" == *"scan.sh: govulncheck or its report's clean-up failed in root"* ]]
+  [[ ! -e "${report}" && ! -e "${report}.tmp" ]]
+}

@@ -10,19 +10,21 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 SCAN_REPORT_DIR="${SCAN_REPORT_DIR:-${REPO}/security-reports}"
-mkdir -p "${SCAN_REPORT_DIR}"
-tools_build
 
 # govulncheck's SARIF lists every vulnerability it knows of in the
 # dependencies; a finding in the standard library means a Go toolchain bump.
 # Its memory is bounded, as it can take several GiB on a large module.
+# govulncheck can write the same call stack twice in a result, which code
+# scanning's upload rejects outright, so the report goes through
+# `sarif dedupe` (cmd/sarif) here, and a local run writes what CI uploads.
 # A run that breaks leaves no report behind, rather than an empty one that
 # reads as clean.
 scan_go() { # scan_go MODULE_DIR NAME
   local out="${SCAN_REPORT_DIR}/govulncheck-$2.sarif"
-  (cd "$1" && GOMEMLIMIT=3GiB GOMAXPROCS=2 "${TOOLS_BIN}/govulncheck" -format sarif ./...) > "${out}.tmp" || {
+  (cd "$1" && GOMEMLIMIT=3GiB GOMAXPROCS=2 "${TOOLS_BIN}/govulncheck" -format sarif ./...) |
+    "${TOOLS_BIN}/sarif" dedupe > "${out}.tmp" || {
     rm -f "${out}.tmp"
-    echo "scan.sh: govulncheck failed in $2" >&2
+    echo "scan.sh: govulncheck or its report's clean-up failed in $2" >&2
     return 1
   }
   mv "${out}.tmp" "${out}"
@@ -45,12 +47,21 @@ scan_secrets() {
   fi
 }
 
-# A push that creates a branch has an all-zero "before": there's no base.
-base="${SCAN_BASE_REF:-}"
-[[ ! "${base}" =~ ^0+$ ]] || base=""
+main() {
+  mkdir -p "${SCAN_REPORT_DIR}"
+  tools_build
+  # A push that creates a branch has an all-zero "before": there's no base.
+  base="${SCAN_BASE_REF:-}"
+  [[ ! "${base}" =~ ^0+$ ]] || base=""
 
-for mod in "${GO_MODULES[@]}"; do
-  scan_go "${mod}" "$(module_name "${mod}")"
-done
-scan_secrets
-echo "scan.sh: reports in ${SCAN_REPORT_DIR}" >&2
+  for mod in "${GO_MODULES[@]}"; do
+    scan_go "${mod}" "$(module_name "${mod}")"
+  done
+  scan_secrets
+  echo "scan.sh: reports in ${SCAN_REPORT_DIR}" >&2
+}
+
+# Sourced, it only defines the functions, for its tests.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main
+fi
