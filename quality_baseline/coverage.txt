@@ -2,8 +2,10 @@
 # A score may rise; a fall of more than 0.1 points fails.
 
 ./cmd/ratchet 91.5
+./cmd/sarif 90.9
 ./internal/coverage 100.0
 ./internal/gosrc 100.0
 ./internal/gremlins 96.2
 ./internal/ratchet 96.9
-total 95.9
+./internal/sarif 98.0
+total 96.1

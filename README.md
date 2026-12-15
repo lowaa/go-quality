@@ -117,6 +117,8 @@ gremlins changes the code one way at a time (`<` to `<=`, `+` to `-`, ...) and r
 
 `scan.sh` is report-only: a finding never fails it; only a scanner that breaks does. In CI the SARIF is uploaded to GitHub code scanning, beside CodeQL's.
 
+govulncheck can list one call stack more than once in a finding, and code scanning rejects a SARIF file with a repeated stack. `scan.sh` drops the repeats (`cmd/sarif`) before it writes the report, so a local run writes what CI uploads.
+
 | Tool | Version | License | Scans |
 |---|---|---|---|
 | govulncheck | 1.7.0 | BSD-3-Clause | known vulnerabilities in the code paths the repo's modules use. A finding in the standard library means a Go toolchain bump. |

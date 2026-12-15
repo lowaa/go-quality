@@ -1,0 +1,3 @@
+# Recorded with govulncheck -format sarif (see tests/scan.bats), then cut to
+# one advisory with jq.
+govulncheck-duplicate-stacks.sarif linguist-generated=true

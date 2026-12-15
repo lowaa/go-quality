@@ -3,7 +3,9 @@
 # ./internal/... isn't one. Add a package here with its first tests, then run
 # `./mutation.sh --rebaseline --packages=<it>` to start its ratchet.
 ./cmd/ratchet
+./cmd/sarif
 ./internal/coverage
 ./internal/gosrc
 ./internal/gremlins
 ./internal/ratchet
+./internal/sarif

@@ -1,0 +1,1190 @@
+{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "govulncheck",
+          "semanticVersion": "v1.7.0",
+          "informationUri": "https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck",
+          "properties": {
+            "protocol_version": "v1.0.0",
+            "scanner_name": "govulncheck",
+            "scanner_version": "v1.7.0",
+            "db": "https://vuln.go.dev",
+            "db_last_modified": "2026-12-11T21:51:05Z",
+            "go_version": "go1.27.4",
+            "scan_level": "symbol",
+            "scan_mode": "source"
+          },
+          "rules": [
+            {
+              "id": "GO-2026-7038",
+              "shortDescription": {
+                "text": "[GO-2026-7038] Excessive memory consumption from unused JSON errors in decoding in encoding/json"
+              },
+              "fullDescription": {
+                "text": "Excessive memory consumption from unused JSON errors in decoding in encoding/json"
+              },
+              "help": {
+                "text": "When using the ReportErrorsWithLegacySemantics(true) option (always set by encoding/json, off by default in encoding/json/v2), a malicious input could cause decoding to construct a large number of error values, leading to CPU and/or memory consumption disproportionate to the input size."
+              },
+              "helpUri": "https://pkg.go.dev/vuln/GO-2026-7038",
+              "properties": {
+                "tags": [
+                  "CVE-2026-97050"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "GO-2026-7038",
+          "level": "error",
+          "message": {
+            "text": "Your code calls vulnerable functions in 2 packages (encoding/json and encoding/json/v2)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "go.mod",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              },
+              "message": {
+                "text": "Findings for vulnerability GO-2026-7038"
+              }
+            }
+          ],
+          "codeFlows": [
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "auth/login/login_state.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 235,
+                            "startColumn": 22
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/auth/login.*LoginStateCodec.Decode"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_stream.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 74,
+                            "startColumn": 21
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.*Decoder.Decode"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json.*Decoder.Decode"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "auth/login/login_state.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 235,
+                            "startColumn": 22
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/auth/login.*LoginStateCodec.Decode"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_stream.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 74,
+                            "startColumn": 21
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.*Decoder.Decode"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json.*Decoder.Decode"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "privacy/telemetry/logs.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 288,
+                            "startColumn": 26
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_decode.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 110,
+                            "startColumn": 6
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.Unmarshal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json.Unmarshal"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "privacy/telemetry/logs.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 288,
+                            "startColumn": 26
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_decode.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 110,
+                            "startColumn": 6
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.Unmarshal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json.Unmarshal"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "privacy/telemetry/logs.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 317,
+                            "startColumn": 26
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_encode.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 186,
+                            "startColumn": 23
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.Marshal"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2/arshal.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 163,
+                            "startColumn": 6
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json/v2.Marshal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json/v2.Marshal"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "privacy/telemetry/logs.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 317,
+                            "startColumn": 26
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_encode.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 186,
+                            "startColumn": 23
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.Marshal"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2/arshal.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 163,
+                            "startColumn": 6
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json/v2.Marshal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json/v2.Marshal"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "web/httpx/json.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 57,
+                            "startColumn": 31
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/web/httpx.WriteProblem"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_stream.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 143,
+                            "startColumn": 32
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.*Encoder.Encode"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2/arshal.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 197,
+                            "startColumn": 6
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json/v2.MarshalEncode"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json/v2.MarshalEncode"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "web/httpx/json.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 57,
+                            "startColumn": 31
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/web/httpx.WriteProblem"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_stream.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 143,
+                            "startColumn": 32
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.*Encoder.Encode"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2/arshal.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 197,
+                            "startColumn": 6
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json/v2.MarshalEncode"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json/v2.MarshalEncode"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "privacy/telemetry/logs.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 288,
+                            "startColumn": 26
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_decode.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 111,
+                            "startColumn": 25
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.Unmarshal"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2/arshal.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 386,
+                            "startColumn": 6
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json/v2.Unmarshal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json/v2.Unmarshal"
+              }
+            },
+            {
+              "threadFlows": [
+                {
+                  "locations": [
+                    {
+                      "module": "github.com/lowaa/go-server-kit@",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "privacy/telemetry/logs.go",
+                            "uriBaseId": "%SRCROOT%"
+                          },
+                          "region": {
+                            "startLine": 288,
+                            "startColumn": 26
+                          }
+                        },
+                        "message": {
+                          "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2_decode.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 111,
+                            "startColumn": 25
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json.Unmarshal"
+                        }
+                      }
+                    },
+                    {
+                      "module": "stdlib@v1.27.4",
+                      "location": {
+                        "physicalLocation": {
+                          "artifactLocation": {
+                            "uri": "src/encoding/json/v2/arshal.go",
+                            "uriBaseId": "%GOROOT%"
+                          },
+                          "region": {
+                            "startLine": 386,
+                            "startColumn": 6
+                          }
+                        },
+                        "message": {
+                          "text": "encoding/json/v2.Unmarshal"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "message": {
+                "text": "A summarized code flow for vulnerable function encoding/json/v2.Unmarshal"
+              }
+            }
+          ],
+          "stacks": [
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json.*Decoder.Decode"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "auth/login/login_state.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 235,
+                        "startColumn": 22
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/auth/login.*LoginStateCodec.Decode"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_stream.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 74,
+                        "startColumn": 21
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.*Decoder.Decode"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json.*Decoder.Decode"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "auth/login/login_state.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 235,
+                        "startColumn": 22
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/auth/login.*LoginStateCodec.Decode"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_stream.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 74,
+                        "startColumn": 21
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.*Decoder.Decode"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json.Unmarshal"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "privacy/telemetry/logs.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 288,
+                        "startColumn": 26
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_decode.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 110,
+                        "startColumn": 6
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.Unmarshal"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json.Unmarshal"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "privacy/telemetry/logs.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 288,
+                        "startColumn": 26
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_decode.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 110,
+                        "startColumn": 6
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.Unmarshal"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json/v2.Marshal"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "privacy/telemetry/logs.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 317,
+                        "startColumn": 26
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_encode.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 186,
+                        "startColumn": 23
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.Marshal"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2/arshal.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 163,
+                        "startColumn": 6
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json/v2.Marshal"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json/v2.Marshal"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "privacy/telemetry/logs.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 317,
+                        "startColumn": 26
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_encode.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 186,
+                        "startColumn": 23
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.Marshal"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2/arshal.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 163,
+                        "startColumn": 6
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json/v2.Marshal"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json/v2.MarshalEncode"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "web/httpx/json.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 57,
+                        "startColumn": 31
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/web/httpx.WriteProblem"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_stream.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 143,
+                        "startColumn": 32
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.*Encoder.Encode"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2/arshal.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 197,
+                        "startColumn": 6
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json/v2.MarshalEncode"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json/v2.MarshalEncode"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "web/httpx/json.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 57,
+                        "startColumn": 31
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/web/httpx.WriteProblem"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_stream.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 143,
+                        "startColumn": 32
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.*Encoder.Encode"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2/arshal.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 197,
+                        "startColumn": 6
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json/v2.MarshalEncode"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json/v2.Unmarshal"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "privacy/telemetry/logs.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 288,
+                        "startColumn": 26
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_decode.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 111,
+                        "startColumn": 25
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.Unmarshal"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2/arshal.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 386,
+                        "startColumn": 6
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json/v2.Unmarshal"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "message": {
+                "text": "A call stack for vulnerable function encoding/json/v2.Unmarshal"
+              },
+              "frames": [
+                {
+                  "module": "github.com/lowaa/go-server-kit@",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "privacy/telemetry/logs.go",
+                        "uriBaseId": "%SRCROOT%"
+                      },
+                      "region": {
+                        "startLine": 288,
+                        "startColumn": 26
+                      }
+                    },
+                    "message": {
+                      "text": "github.com/lowaa/go-server-kit/privacy/telemetry.*Policy.Apply"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2_decode.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 111,
+                        "startColumn": 25
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json.Unmarshal"
+                    }
+                  }
+                },
+                {
+                  "module": "stdlib@v1.27.4",
+                  "location": {
+                    "physicalLocation": {
+                      "artifactLocation": {
+                        "uri": "src/encoding/json/v2/arshal.go",
+                        "uriBaseId": "%GOROOT%"
+                      },
+                      "region": {
+                        "startLine": 386,
+                        "startColumn": 6
+                      }
+                    },
+                    "message": {
+                      "text": "encoding/json/v2.Unmarshal"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
