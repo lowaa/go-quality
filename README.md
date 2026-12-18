@@ -19,6 +19,7 @@ Run `adopt.sh` on a clean tree and review the diff. It overwrites go-quality's f
 | Path | |
 |---|---|
 | `test.sh`, `quality.sh`, `mutation.sh`, `scan.sh` | The entrypoints, each one line through `tools/goquality.sh`. CI runs the same ones. |
+| `health.sh` | The health report, for audits: report-only, and not run in CI. |
 | `tools/go.mod`, `tools/go.sum`, `tools/goquality.sh` | The pin. `goquality.sh` finds the pinned go-quality in the module cache and runs its script. |
 | `goquality.env` | Optional settings, below. |
 | `quality_baseline/coverage.txt`, `mutation_baseline/` | The repo's own baselines. |
@@ -48,6 +49,9 @@ Sourced by the scripts, if the repo has one:
 | `GOQUALITY_MODULES` | none | Nested modules to check too, space separated, relative to the root. Each needs a `go.mod`. Mutation testing and the uploaded govulncheck report cover only the root module. |
 | `GOQUALITY_COVERAGE_EXCLUDE` | none | Extended regexp of import paths left out of coverage, e.g. `/prototypes(/\|$)`. |
 | `GOQUALITY_TEST_EXTRA` | none | A script, relative to the root, that `test.sh` runs after the Go tests: a repo's other tests, such as an e2e suite. It runs in full even when `test.sh` is given `go test` arguments such as `-run`. |
+| `GOQUALITY_HEALTH_COMMANDS` | none | The repo's own health collectors, space separated scripts relative to the root ("Health report"). |
+| `GOQUALITY_HEALTH_WINDOW_DAYS` | 90 | The health report's churn window. |
+| `GOQUALITY_HEALTH_DUPL_THRESHOLD` | 75 | dupl's smallest clone, in syntax nodes (about 15 lines of Go). |
 | `GOQUALITY_DOC_EXEMPT` | none | Extended regexp of import paths ST1000 skips, beyond `internal/`, commands and packages whose name ends in `test` (which, by name alone, includes one called `latest`). |
 
 Mutation tuning goes in `goquality.env` too, so CI gets it: `MUTATION_TIMEOUT_COEFFICIENT` (default 10), `MUTATION_WORKERS` (default up to 4) and `MUTATION_PACKAGE_TIMEOUT` (seconds, default 1500). The CI job's own limit is the `timeout-minutes` input of `reusable-mutation.yml` (default 120), set in the repo's `mutation.yml`.
@@ -125,9 +129,75 @@ govulncheck can list one call stack more than once in a finding, and code scanni
 | govulncheck | 1.7.0 | BSD-3-Clause | known vulnerabilities in the code paths the repo's modules use. A finding in the standard library means a Go toolchain bump. |
 | gitleaks | 8.30.1 | MIT | secrets, with matches redacted: a pull request's commits in CI, the working tree locally |
 
+## Health report: `health.sh`
+
+Measured evidence of what makes the code harder to maintain, for a periodic audit, by a person or an agent, to read. **Report-only:** a finding never fails it, and it is no gate. A collector that breaks is listed in the report's `errors`, its section is partial, and `health.sh` exits 1 once the report is written; bad arguments exit 2.
+
+```sh
+./health.sh                          # health-report/health.json and health.md; the directory ignores itself
+./health.sh --out DIR --window-days 30
+```
+
+It runs nothing slow: no tests, no mutation testing. Its tools, beside lint's staticcheck and gocognit:
+
+| Tool | Version | License | |
+|---|---|---|---|
+| deadcode | golang.org/x/tools v0.52.0 | BSD-3-Clause | held with govulncheck's x/tools ("Developing go-quality") |
+| dupl | 1.1.0 | MIT | upstream, tagged again in 2026; golangci's fork has no releases |
+
+What it measures:
+
+| Section | From |
+|---|---|
+| Dead code | `deadcode -test`: functions unreachable from any `main` or test. staticcheck's U1000, which lint already fails on, so it finds something only in a repo whose lint is failing. |
+| Duplication | dupl, over each module's non-test, non-generated Go files, clones of at least `GOQUALITY_HEALTH_DUPL_THRESHOLD` syntax nodes. |
+| Complexity | gocognit's score for every non-test function that scores above 0, not only those over the lint limit. |
+| Test strength | Each package's coverage and mutation score from `quality_baseline/coverage.txt` and `mutation_baseline/score.txt`, with when each was last committed (`uncommitted` when the working tree's copy differs). Ratcheted values, which `--prune` only raises: a score is at most what was last measured. |
+| Churn | `git log` over the window, merges left out, per file still in the tree: commits, lines added and deleted, and the number of authors (never who). A rename is a delete and an add. |
+| Hotspots | Files that change often and are complex: commits in the window × the file's total complexity. |
+| Change coupling | Pairs of files that share at least 3 commits, in at least half the commits of the less-changed one. Commits touching more than 30 files are left out, as a reformat couples everything. |
+| Weak tests | Go files that changed in the window whose package's weaker score is under 80% (a score not measured is left out; neither measured counts as 0): commits × (100 − that score) / 100. |
+
+`health.md` is the summary: the top hotspots, the weakest-tested hot code, dead code, duplicates, the most complex functions, change coupling and test strength. `health.json` has every list in full.
+
+### `health.json`, schema 1
+
+`schema_version` changes when a field is removed or changes meaning; fields may be added within a version. Every list is present, `[]` when empty; files are relative to the repo root with `/`; scores are percentages, `null` when not measured.
+
+| Field | |
+|---|---|
+| `schema_version`, `generated_at`, `head`, `window_days` | 1; RFC 3339 time; the commit reported on; the churn window |
+| `errors` | strings: the collectors that broke |
+| `test_sources` | `{kind: coverage\|mutation, file, updated}`: `updated` is the baseline's last commit time, `uncommitted` or `unknown` |
+| `test_strength` | `{module, package, coverage, mutation}`, `package` as the baselines name it (`./dir`, `.`), `module` the module's directory (`.`) |
+| `hotspots` | `{file, commits, complexity, score}`, highest score first |
+| `weak_tests` | `{file, module, package, commits, coverage, mutation, score}`, highest score first |
+| `dead_code` | `{file, line, symbol, message, tool}` |
+| `duplication` | `{tool, clones: [{file, line, end_line}], lines}`, the longest first |
+| `complexity` | `{file, line, name, complexity, tool}`, the most complex first |
+| `churn` | `{file, commits, lines_added, lines_deleted, authors}`, most commits first |
+| `coupling` | `{a, b, shared_commits, degree}`: `degree` is shared / the fewer commits of the two, 0 to 1 |
+| `other` | `{file, line, end_line, message, score, tool}`: a repo command's findings of kind `other` |
+
+### A repo's own collectors
+
+For code go-quality doesn't read (a TypeScript frontend, say), a repo names scripts in `GOQUALITY_HEALTH_COMMANDS`. Each runs from the repo root with bash, and prints one JSON object on stdout; a non-zero exit is a broken collector:
+
+```json
+{"tool": "knip", "findings": [
+  {"kind": "dead_code", "file": "web/src/util.ts", "line": 12, "symbol": "formatDate", "message": "unused export"},
+  {"kind": "duplication", "file": "web/src/a.ts", "line": 3, "end_line": 30, "related": [{"file": "web/src/b.ts", "line": 8, "end_line": 35}]},
+  {"kind": "complexity", "file": "web/src/form.ts", "line": 40, "symbol": "validate", "score": 23},
+  {"kind": "other", "file": "web/package.json", "message": "unused dependency left-pad"}
+]}
+```
+
+- `kind` is `dead_code`, `duplication`, `complexity` or `other`, and the finding joins that section, under the command's `tool`. A `complexity` finding's whole-number `score` adds to its file's complexity, so the file can be a hotspot.
+- `file` is relative to the repo root; `line`, `end_line`, `symbol`, `message`, `score` and `related` are optional. An unknown field or kind, a file outside the repo, or anything after the object is a broken collector, not a guess.
+
 ## Developing go-quality
 
-go-quality checks itself with its own scripts: `./test.sh`, `./quality.sh`, `./scan.sh` and `./mutation.sh` at the root run `scripts/` on this repo, and CI calls the reusable workflows by local path. The tools are pinned by `go.mod`'s tool directives. `golang.org/x/tools` is held at v0.52.0, and Dependabot ignores it: govulncheck v1.7.0 built against v0.53.0 can't type-check the standard library. Lift both with the govulncheck release that builds against it.
+go-quality checks itself with its own scripts: `./test.sh`, `./quality.sh`, `./scan.sh`, `./mutation.sh` and `./health.sh` at the root run `scripts/` on this repo, and CI calls the reusable workflows by local path. The tools are pinned by `go.mod`'s tool directives. `golang.org/x/tools` is held at v0.52.0, and Dependabot ignores it: govulncheck v1.7.0 built against v0.53.0 can't type-check the standard library. Lift both with the govulncheck release that builds against it.
 
 - Use testify. `scripts/` is tested with bats (`tests/`, run by `./test.sh` through `goquality.env`), with a pinned bats-core that `tests/bats.sh` fetches into the cache.
 - Do a negative run of every non-trivial test or check: break the code, and watch it fail.

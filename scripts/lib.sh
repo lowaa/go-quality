@@ -3,7 +3,7 @@
 # its own thin test.sh/quality.sh/... (README.md): REPO is that root, and
 # GQ_DIR is this go-quality checkout, usually read-only in the module cache.
 # It builds the pinned tools (go.mod's tool directives) and go-quality's own
-# commands (ratchet, sarif) into a cache directory, and sets TOOLS_BIN to it.
+# commands (ratchet, sarif, health) into a cache directory, and sets TOOLS_BIN to it.
 # shellcheck disable=SC2034 # TOOLS_BIN, GO_MODULES and GQ_DIR are for the scripts that source it
 
 GQ_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -51,7 +51,7 @@ tools_build() {
     tmp="$(mktemp -d "${dir}.XXXXXX")"
     (
       cd "${GQ_DIR}"
-      GOWORK=off GOTOOLCHAIN=auto go build -o "${tmp}/" tool ./cmd/ratchet ./cmd/sarif
+      GOWORK=off GOTOOLCHAIN=auto go build -o "${tmp}/" tool ./cmd/ratchet ./cmd/sarif ./cmd/health
     ) || {
       rm -rf "${tmp}"
       return 1
