@@ -6,9 +6,11 @@ tool (
 	github.com/go-gremlins/gremlins/cmd/gremlins
 	github.com/kisielk/errcheck
 	github.com/mgechev/revive
+	github.com/mibk/dupl
 	github.com/securego/gosec/v2/cmd/gosec
 	github.com/uudashr/gocognit/cmd/gocognit
 	github.com/zricethezav/gitleaks/v8
+	golang.org/x/tools/cmd/deadcode
 	golang.org/x/vuln/cmd/govulncheck
 	honnef.co/go/tools/cmd/staticcheck
 	mvdan.cc/sh/v3/cmd/shfmt
@@ -83,6 +85,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.14 // indirect
 	github.com/mgechev/revive v1.17.1 // indirect
 	github.com/mholt/archives v0.1.2 // indirect
+	github.com/mibk/dupl v1.1.0 // indirect
 	github.com/minio/minlz v1.0.0 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/go-homedir v1.1.0 // indirect

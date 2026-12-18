@@ -9,3 +9,5 @@
 ./internal/gremlins
 ./internal/ratchet
 ./internal/sarif
+./cmd/health
+./internal/health
