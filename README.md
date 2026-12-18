@@ -26,7 +26,7 @@ Run `adopt.sh` on a clean tree and review the diff. It overwrites go-quality's f
 | `.github/dependabot.yml` | Weekly grouped updates, with a two-week cooldown for third-party ones. In `tools/` it moves only the go-quality pin. |
 | `CONTRIBUTING.md`, `CLAUDE.md` | Seeded when the repo has none. |
 
-The scripts need bash, GNU coreutils and docker (shellcheck runs from its pinned image), as on Linux and in CI. The first run builds the pinned tools into `~/.cache/go-quality/`, which takes a few minutes.
+The scripts need bash, GNU coreutils, util-linux (`setsid`), procps (`ps`, `pkill`) and docker (shellcheck runs from its pinned image), as on Linux and in CI. The first run builds the pinned tools into `~/.cache/go-quality/`, which takes a few minutes.
 
 ### Moving a repo onto go-quality
 
@@ -111,6 +111,7 @@ gremlins changes the code one way at a time (`<` to `<=`, `+` to `-`, ...) and r
 - **Regresses when** a package is more than 2 points below its baseline, a new package is under 80%, or a package that was run, and is in the baseline, has no mutants the tests decided (all of them in code no test covers). `--prune` and `--rebaseline` work as in `quality.sh`. A baseline package left out of a run (`--packages`) is left alone, unless its source is gone, when `--prune` drops it.
 - **Packages are directories,** relative to the module root (`./engine`), not patterns: gremlins mutates a whole directory tree, so a subpackage's mutants would come out "not covered" and silently drop out of its parent's score.
 - **Adding a package:** add it to `mutation_baseline/packages.txt` with its first tests, then run `./mutation.sh --rebaseline --packages=<it>`.
+- **What it starts, it stops.** Each gremlins run is a session of its own, with stdin from `/dev/null`, its output to the run's log and no other file descriptor of the caller's, so a mutant's tests never hold a lock the caller took (`flock LOCK ./mutation.sh`). However the run ends, normally, on an error or on SIGHUP, SIGINT or SIGTERM (even one that arrives while a run is starting), whatever is left in the session is killed before `mutation.sh` exits: gremlins v0.6.0 kills only `go` when a mutant's tests time out, and the test binary would run on. A test process that starts a session of its own escapes that kill, but not the lock.
 - **Tuning:** `MUTATION_TIMEOUT_COEFFICIENT` (default 10), `MUTATION_WORKERS` (default up to 4) and `MUTATION_PACKAGE_TIMEOUT` (seconds, default 1500).
 
 ## Security scans: `scan.sh`

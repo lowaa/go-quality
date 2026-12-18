@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Put first on PATH by tests/mutation.bats as setsid: it records its pid in
+# STUB_STATE, says so on the fifo STUB_READY and then waits, without ever
+# making the session, as if a signal had come before setsid ran.
+echo $$ > "${STUB_STATE}/setsid.pid"
+echo ready > "${STUB_READY}"
+exec sleep infinity

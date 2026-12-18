@@ -1,0 +1,111 @@
+#!/usr/bin/env bats
+# scripts/mutation.sh's hold on what it starts, with a stub gremlins that
+# leaves a fake test binary behind, as gremlins v0.6.0 does when a mutant's
+# tests time out: it kills `go`, and the test binary, which ignores SIGTERM
+# here, is orphaned. The run is under a caller's flock, as on a shared
+# machine.
+
+setup() {
+  GQ="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
+  export GOQUALITY_TOOLS_DIR="${BATS_TEST_TMPDIR}/tools"
+  mkdir -p "${GOQUALITY_TOOLS_DIR}"
+  touch "${GOQUALITY_TOOLS_DIR}/.built"
+  printf '#!/usr/bin/env bash\n' > "${GOQUALITY_TOOLS_DIR}/ratchet"
+  cp "${BATS_TEST_DIRNAME}/testdata/gremlins-orphans" "${GOQUALITY_TOOLS_DIR}/gremlins"
+  chmod +x "${GOQUALITY_TOOLS_DIR}/ratchet" "${GOQUALITY_TOOLS_DIR}/gremlins"
+
+  repo="${BATS_TEST_TMPDIR}/repo"
+  mkdir -p "${repo}/pkg" "${repo}/mutation_baseline"
+  echo ./pkg > "${repo}/mutation_baseline/packages.txt"
+  cd "${repo}"
+
+  lock="${BATS_TEST_TMPDIR}/gates.lock"
+  export STUB_STATE="${BATS_TEST_TMPDIR}/stub"
+  mkdir -p "${STUB_STATE}"
+}
+
+teardown() {
+  # A failed test must not leave its orphan running.
+  local pid
+  for pid in $(cat "${STUB_STATE}"/*.pid 2> /dev/null); do
+    kill -KILL "${pid}" 2> /dev/null || true
+  done
+}
+
+# gone PID: the process has exited. A zombie has: it holds nothing, and
+# its reaper is the subreaper or init it was orphaned to, not this test.
+gone() {
+  local stat
+  stat="$(cat "/proc/$1/stat" 2> /dev/null)" || return 0
+  stat="${stat##*) }"
+  [[ "${stat:0:1}" == Z ]]
+}
+
+assert_no_orphans() {
+  local pid n=0
+  for pid in $(cat "${STUB_STATE}"/*.pid); do
+    n=$((n + 1))
+    gone "${pid}" || {
+      echo "the stub's test process ${pid} is still running" >&2
+      return 1
+    }
+  done
+  ((n > 0))
+}
+
+@test "a test process gremlins leaves behind is killed, and the lock is free, when mutation.sh returns" {
+  run flock "${lock}" bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  assert_no_orphans
+  flock -n "${lock}" true
+}
+
+@test "nothing mutation.sh starts inherits the caller's lock" {
+  run flock "${lock}" bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  # The stub lists the file descriptors it, and so its test binary, holds.
+  [[ -s "${STUB_STATE}/fds" ]]
+  run grep -F "${lock}" "${STUB_STATE}/fds"
+  [[ "${status}" -eq 1 ]]
+}
+
+@test "a test process is killed when gremlins fails" {
+  export STUB_EXIT=1
+  run flock "${lock}" bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 2 ]]
+  assert_no_orphans
+  flock -n "${lock}" true
+}
+
+@test "a test process is killed when mutation.sh is terminated mid-run" {
+  export STUB_READY="${BATS_TEST_TMPDIR}/ready"
+  mkfifo "${STUB_READY}"
+  flock "${lock}" bash "${GQ}/scripts/mutation.sh" 3>&- &
+  run_pid=$!
+  # The stub has started its test process and is waiting on it.
+  read -r < "${STUB_READY}"
+  # mutation.sh is flock's child.
+  pkill -TERM -P "${run_pid}"
+  # Not `run wait`: its subshell can't wait for this shell's child.
+  status=0
+  wait "${run_pid}" || status=$?
+  [[ "${status}" -eq 143 ]]
+  assert_no_orphans
+  flock -n "${lock}" true
+}
+
+@test "a run killed before its session exists is killed too" {
+  export STUB_READY="${BATS_TEST_TMPDIR}/ready"
+  mkfifo "${STUB_READY}"
+  mkdir "${BATS_TEST_TMPDIR}/path"
+  cp "${BATS_TEST_DIRNAME}/testdata/setsid-stalls" "${BATS_TEST_TMPDIR}/path/setsid"
+  PATH="${BATS_TEST_TMPDIR}/path:${PATH}" flock "${lock}" bash "${GQ}/scripts/mutation.sh" 3>&- &
+  run_pid=$!
+  read -r < "${STUB_READY}"
+  pkill -TERM -P "${run_pid}"
+  status=0
+  wait "${run_pid}" || status=$?
+  [[ "${status}" -eq 143 ]]
+  assert_no_orphans
+  flock -n "${lock}" true
+}

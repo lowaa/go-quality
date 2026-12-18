@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# A stub of `gremlins unleash ... -o REPORT PKG` for tests/mutation.bats. It
+# starts a fake test binary that ignores SIGTERM, records its pid in
+# STUB_STATE and the files it holds open, and exits without waiting for it,
+# as gremlins v0.6.0 does when it kills `go` on a mutant's timeout. With
+# STUB_READY, a fifo, it says so there and waits instead; STUB_EXIT is its
+# exit status.
+set -euo pipefail
+
+report=
+while (($# > 0)); do
+  if [[ "$1" == -o ]]; then
+    report="$2"
+    shift
+  fi
+  shift
+done
+
+# What it holds open, its test binary would inherit.
+ls -l /proc/self/fd/ > "${STUB_STATE}/fds"
+bash -c 'trap "" HUP INT TERM; exec sleep infinity' &
+echo $! > "${STUB_STATE}/$$.pid"
+echo '{}' > "${report}"
+
+if [[ -n "${STUB_READY:-}" ]]; then
+  echo ready > "${STUB_READY}"
+  wait
+fi
+exit "${STUB_EXIT:-0}"
