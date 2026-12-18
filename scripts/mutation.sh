@@ -134,6 +134,16 @@ mkdir -p "${out}"
 timeout_coefficient="${MUTATION_TIMEOUT_COEFFICIENT:-10}"
 workers="${MUTATION_WORKERS:-$(($(nproc) < 4 ? $(nproc) : 4))}"
 
+# Every mutator type is set here, so a gremlins bump that changes its
+# defaults can't move every repo's scores unannounced: v0.9 turned on the
+# four set false below, which stay off until a release enables them on
+# purpose.
+mutators=(--arithmetic-base=true --conditionals-boundary=true
+  --conditionals-negation=true --increment-decrement=true
+  --invert-negatives=true --invert-assignments=false --invert-bitwise=false
+  --invert-bwassign=false --invert-logical=false --invert-loopctrl=false
+  --remove-self-assignments=false)
+
 reports=() n=0
 for pkg in "${packages[@]}"; do
   # Numbered, as ./a.b and ./a/b would otherwise share a name.
@@ -145,7 +155,7 @@ for pkg in "${packages[@]}"; do
   start_session "${json%.json}.log" env GOFLAGS=-count=1 \
     timeout "${MUTATION_PACKAGE_TIMEOUT:-1500}" \
     "${TOOLS_BIN}/gremlins" unleash --workers "${workers}" \
-    --timeout-coefficient "${timeout_coefficient}" \
+    --timeout-coefficient "${timeout_coefficient}" "${mutators[@]}" \
     --coverpkg "${pkg}" -o "${json}" "${pkg}"
   rc=0
   wait "${session}" || rc=$?
@@ -157,7 +167,8 @@ for pkg in "${packages[@]}"; do
     echo "mutation.sh: gremlins failed or timed out on ${pkg}" >&2
     exit 2
   }
-  # gremlins writes no report for a package it found nothing to mutate in.
+  # gremlins v0.6.0 wrote no report for a package it found nothing to mutate
+  # in; later ones write an empty one, which ratchet rejects.
   [[ -f "${json}" ]] || {
     echo "mutation.sh: gremlins found nothing to mutate in ${pkg}; take it out of packages.txt" >&2
     exit 2

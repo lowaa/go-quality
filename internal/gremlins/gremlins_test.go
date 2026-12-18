@@ -62,12 +62,16 @@ func TestStatusesWithoutVerdictAreNotScored(t *testing.T) {
 	r := filepath.Join(mod, "r.json")
 	writeFile(t, r, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+
 		mut("X", "KILLED", 1, 1)+","+mut("X", "RUN TIMED OUT", 2, 1)+","+mut("X", "LIVED", 3, 1)+","+
-		mut("X", "ERRORED", 4, 1)+","+mut("X", "FLAKY", 5, 1)+","+mut("X", "SKIPPED", 6, 1)+`]}]}`)
-	res, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", r}})
+		mut("X", "ERRORED", 4, 1)+","+mut("X", "FLAKY", 5, 1)+","+mut("X", "SKIPPED", 6, 1)+","+
+		mut("X", "NOT VIABLE", 7, 1)+","+mut("X", "NOT COVERED", 8, 1)+","+mut("X", "TIMED OUT", 9, 1)+`]}]}`)
+	require.NoError(t, os.MkdirAll(filepath.Join(mod, "clean"), 0o750))
+	clean := filepath.Join(mod, "clean.json")
+	writeFile(t, clean, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+mut("X", "KILLED", 1, 1)+`]}]}`)
+	res, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", r}, {"./clean", clean}})
 	require.NoError(t, err)
 
-	assert.InDelta(t, 66.667, res.Scores().Packages["."], 0.001, "RUN TIMED OUT is caught; ERRORED, FLAKY, SKIPPED are left out")
-	assert.Equal(t, Counts{Killed: 1, RunTimedOut: 1, Lived: 1, Errored: 1, Flaky: 1, Skipped: 1}, res.Packages["."].Counts)
+	assert.InDelta(t, 75, res.Scores().Packages["."], 0.001, "RUN TIMED OUT is caught; ERRORED, FLAKY, SKIPPED are left out")
+	assert.Equal(t, Counts{Killed: 1, TimedOut: 1, RunTimedOut: 1, Lived: 1, Errored: 1, Flaky: 1, Skipped: 1, NotViable: 1, NotCovered: 1}, res.Packages["."].Counts)
 	assert.Equal(t, map[string]int{".": 1}, res.Errored())
 }
 
@@ -126,10 +130,16 @@ func TestLoadErrors(t *testing.T) {
 	writeFile(t, runnable, `{"schema_version":1,"files":[{"file_name":"a.go","mutations":[`+mut("X", "RUNNABLE", 1, 1)+`]}]}`)
 	noSchema := filepath.Join(mod, "v06.json")
 	writeFile(t, noSchema, `{"files":[]}`)
+	none := filepath.Join(mod, "none.json")
+	writeFile(t, none, `{"schema_version":1,"files":[{"file_name":"a.go","mutations":[]}]}`)
 	newSchema := filepath.Join(mod, "v2.json")
 	writeFile(t, newSchema, `{"schema_version":2,"files":[]}`)
+	_, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", none}})
+	assert.ErrorContains(t, err, "gremlins found nothing to mutate in .; take it out of packages.txt")
+
 	tests := map[string]*Spec{
 		"runnable":       {".", runnable},
+		"no mutants":     {".", none},
 		"no schema":      {".", noSchema},
 		"newer schema":   {".", newSchema},
 		"outside":        {"../other", good},

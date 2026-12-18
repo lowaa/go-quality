@@ -87,6 +87,15 @@ type report struct {
 	} `json:"files"`
 }
 
+func (r *report) hasMutants() bool {
+	for _, f := range r.Files {
+		if len(f.Mutations) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 type Loader struct {
 	ModuleDir string
 }
@@ -137,6 +146,11 @@ func (l *Loader) readReport(file string, pkg *Package) error {
 	}
 	if rep.SchemaVersion != schemaVersion {
 		return fmt.Errorf("report %s: schema_version %d, want %d: is the pinned gremlins the one this go-quality reads?", file, rep.SchemaVersion, schemaVersion)
+	}
+	// gremlins writes a report with no mutants for a package it found nothing
+	// to mutate in, which would otherwise pass as a package with no score.
+	if !rep.hasMutants() {
+		return fmt.Errorf("report %s: gremlins found nothing to mutate in %s; take it out of packages.txt", file, pkg.Name)
 	}
 	dir := strings.TrimPrefix(pkg.Name, "./")
 	for _, f := range rep.Files {

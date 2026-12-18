@@ -165,6 +165,7 @@ func TestMutationFlow(t *testing.T) {
 	assert.Contains(t, out, "Survivors")
 	assert.Contains(t, out, "f.go:3:2 T")
 	assert.Contains(t, out, "b/f.go:5:2 T")
+	assert.NotContains(t, out, "none")
 	assert.NotContains(t, out, "total")
 
 	code, _, _ = e.mutate("rebaseline", "./b="+bRep)
@@ -184,6 +185,7 @@ func TestMutationListsErrored(t *testing.T) {
 	code, out, _ := e.mutate("check", "./b="+rep)
 	assert.Equal(t, 0, code)
 	assert.Contains(t, out, "./b: 2 mutants ERRORED, left out of the score\n")
+	assert.Contains(t, out, "Survivors\n  none\n")
 }
 
 func TestMutationErrorsExit2(t *testing.T) {
