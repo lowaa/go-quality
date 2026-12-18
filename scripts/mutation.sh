@@ -46,9 +46,10 @@ for pkg in "${packages[@]}"; do
 done
 
 # gremlins runs in a session of its own, and whatever is left in it when
-# this script exits, however it exits, is killed. gremlins v0.6.0 kills only
-# `go` when a mutant's tests time out, which orphans the test binary; one
-# that ignores its own -timeout then runs on after the run is over.
+# this script exits, however it exits, is killed. gremlins kills a timed-out
+# mutant's process group, but a test that starts a group of its own (a
+# server it runs in the background, say) leaves that kill, and would run on
+# after the run is over.
 session='' leader_reaped=''
 session_running() {
   local stat

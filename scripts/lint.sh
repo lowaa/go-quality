@@ -79,12 +79,11 @@ exported_packages() {
       { print $1 }'
 }
 
-# The gofmt of the toolchain that builds the module (its go directive, under
-# GOTOOLCHAIN=auto, as tools_build does), not whichever is first on PATH: an
-# older gofmt can't parse newer syntax, and formatting changes between
-# releases.
+# The gofmt of the toolchain that builds the module, not whichever is first
+# on PATH: an older gofmt can't parse newer syntax, and formatting changes
+# between releases.
 module_gofmt() {
-  echo "$(GOTOOLCHAIN=auto go env GOROOT)/bin/gofmt"
+  echo "$(module_goroot)/bin/gofmt"
 }
 
 # gofmt -l lists the unformatted files; one it can't parse is reported on

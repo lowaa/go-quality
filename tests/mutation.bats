@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # scripts/mutation.sh's hold on what it starts, with a stub gremlins that
-# leaves a fake test binary behind, as gremlins v0.6.0 does when a mutant's
-# tests time out: it kills `go`, and the test binary, which ignores SIGTERM
-# here, is orphaned. The run is under a caller's flock, as on a shared
-# machine.
+# leaves a fake test binary behind, as gremlins v0.6.0 did when a mutant's
+# tests timed out, and as a test that leaves gremlins' process group still
+# can: the test binary, which ignores SIGTERM here, is orphaned. The run is
+# under a caller's flock, as on a shared machine.
 
 setup() {
   GQ="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"

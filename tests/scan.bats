@@ -83,3 +83,12 @@ govulncheck_writes() { # govulncheck_writes FILE [EXIT_CODE]
   [[ "${output}" == *"scan.sh: govulncheck or its report's clean-up failed in root"* ]]
   [[ ! -e "${report}" && ! -e "${report}.tmp" ]]
 }
+
+@test "scan_go runs govulncheck with the module's toolchain first on PATH" {
+  printf '#!/usr/bin/env bash\necho "${PATH%%%%:*}" >&2\ncat "%s"\n' "${recorded}" > "${TOOLS_BIN}/govulncheck"
+  chmod +x "${TOOLS_BIN}/govulncheck"
+
+  run scan_go "${mod}" root
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[0]}" == "$(cd "${mod}" && GOTOOLCHAIN=auto go env GOROOT)/bin" ]]
+}

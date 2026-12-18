@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
+	"slices"
 
 	"github.com/lowaa/go-quality/internal/coverage"
 	"github.com/lowaa/go-quality/internal/gremlins"
@@ -91,6 +93,10 @@ func (a *app) mutation(args []string) (int, error) {
 func (a *app) writeSurvivors(res *gremlins.Results) {
 	for _, name := range res.Unscored() {
 		_, _ = fmt.Fprintf(a.stdout, "%s: no decided mutants\n", name)
+	}
+	errored := res.Errored()
+	for _, name := range slices.Sorted(maps.Keys(errored)) {
+		_, _ = fmt.Fprintf(a.stdout, "%s: %d mutants ERRORED, left out of the score\n", name, errored[name])
 	}
 	_, _ = fmt.Fprintln(a.stdout, "Survivors")
 	survivors := res.Survivors()

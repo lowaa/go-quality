@@ -14,18 +14,26 @@ import (
 	"github.com/lowaa/go-quality/internal/ratchet"
 )
 
+// Counts holds a package's mutants by status. TimedOut is gremlins' own
+// timeout, RunTimedOut the test binary's -timeout; both mean the tests noticed
+// the mutant, as a mutant that never finishes would fail them.
 type Counts struct {
-	Killed, Lived, TimedOut, NotCovered, NotViable int
+	Killed, Lived, TimedOut, RunTimedOut int
+	// No verdict: NotCovered (no test runs the line), NotViable (it doesn't
+	// build), Errored (the tests crashed, were killed or didn't start),
+	// Flaky (only under --confirm-kills) and Skipped (a //nomutant directive).
+	NotCovered, NotViable, Errored, Flaky, Skipped int
 }
 
-// Score leaves out NOT COVERED and NOT VIABLE; ok is false when nothing was
-// decided.
+// Score counts only the mutants the tests decided; ok is false when there
+// were none.
 func (c *Counts) Score() (float64, bool) {
-	decided := c.Killed + c.Lived + c.TimedOut
+	caught := c.Killed + c.TimedOut + c.RunTimedOut
+	decided := caught + c.Lived
 	if decided == 0 {
 		return 0, false
 	}
-	return 100 * float64(c.Killed+c.TimedOut) / float64(decided), true
+	return 100 * float64(caught) / float64(decided), true
 }
 
 type Survivor struct {
@@ -62,8 +70,13 @@ type Results struct {
 	Packages map[string]*Package
 }
 
+// schemaVersion is the gremlins report schema read here. gremlins changes it
+// only when a field is removed or changes meaning, which could change a score.
+const schemaVersion = 1
+
 type report struct {
-	Files []struct {
+	SchemaVersion int `json:"schema_version"`
+	Files         []struct {
 		FileName  string `json:"file_name"`
 		Mutations []struct {
 			Type   string `json:"type"`
@@ -122,6 +135,9 @@ func (l *Loader) readReport(file string, pkg *Package) error {
 	if err := json.Unmarshal(data, &rep); err != nil {
 		return fmt.Errorf("report %s: %w", file, err)
 	}
+	if rep.SchemaVersion != schemaVersion {
+		return fmt.Errorf("report %s: schema_version %d, want %d: is the pinned gremlins the one this go-quality reads?", file, rep.SchemaVersion, schemaVersion)
+	}
 	dir := strings.TrimPrefix(pkg.Name, "./")
 	for _, f := range rep.Files {
 		for _, m := range f.Mutations {
@@ -143,10 +159,18 @@ func (p *Package) record(status string, s *Survivor) error {
 		p.Survivors = append(p.Survivors, s)
 	case "TIMED OUT":
 		p.Counts.TimedOut++
+	case "RUN TIMED OUT":
+		p.Counts.RunTimedOut++
 	case "NOT COVERED":
 		p.Counts.NotCovered++
 	case "NOT VIABLE":
 		p.Counts.NotViable++
+	case "ERRORED":
+		p.Counts.Errored++
+	case "FLAKY":
+		p.Counts.Flaky++
+	case "SKIPPED":
+		p.Counts.Skipped++
 	default:
 		return fmt.Errorf("unknown mutation status %q", status)
 	}
@@ -178,6 +202,19 @@ func (r *Results) AbsentPolicy(moduleDir string) func(pkg string) ratchet.Absent
 		}
 		return ratchet.AbsentIgnore
 	}
+}
+
+// Errored lists, by package name, how many mutants ERRORED: they are left out
+// of the score, so a package whose tests crash under many mutants scores on
+// the rest alone.
+func (r *Results) Errored() map[string]int {
+	out := map[string]int{}
+	for name, p := range r.Packages {
+		if p.Counts.Errored > 0 {
+			out[name] = p.Counts.Errored
+		}
+	}
+	return out
 }
 
 func (r *Results) Unscored() []string {

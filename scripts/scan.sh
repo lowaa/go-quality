@@ -19,9 +19,15 @@ SCAN_REPORT_DIR="${SCAN_REPORT_DIR:-${REPO}/security-reports}"
 # `sarif dedupe` (cmd/sarif) here, and a local run writes what CI uploads.
 # A run that breaks leaves no report behind, rather than an empty one that
 # reads as clean.
+# The module's toolchain goes first on PATH: from golang.org/x/tools v0.53.0,
+# govulncheck type-checks the standard library at the version `go` reports
+# with GO111MODULE=off, which stops an older installed Go from switching to
+# the module's toolchain (golang/go#68495), and the older version rejects the
+# newer standard library's source.
 scan_go() { # scan_go MODULE_DIR NAME
   local out="${SCAN_REPORT_DIR}/govulncheck-$2.sarif"
-  (cd "$1" && GOMEMLIMIT=3GiB GOMAXPROCS=2 "${TOOLS_BIN}/govulncheck" -format sarif ./...) |
+  (cd "$1" && PATH="$(module_goroot)/bin:${PATH}" GOMEMLIMIT=3GiB GOMAXPROCS=2 \
+    "${TOOLS_BIN}/govulncheck" -format sarif ./...) |
     "${TOOLS_BIN}/sarif" dedupe > "${out}.tmp" || {
     rm -f "${out}.tmp"
     echo "scan.sh: govulncheck or its report's clean-up failed in $2" >&2
