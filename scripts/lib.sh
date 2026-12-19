@@ -39,6 +39,12 @@ tools_key() {
   } | sha256sum | cut -c1-16
 }
 
+# The root of the toolchain that builds the module in the current directory:
+# its go directive's, under GOTOOLCHAIN=auto, as tools_build uses.
+module_goroot() {
+  GOTOOLCHAIN=auto go env GOROOT
+}
+
 # The tools type-check with the go/types they were built with, so they must
 # be built by the module's own toolchain, or they reject newer language
 # features: GOTOOLCHAIN=auto fetches it where the installed Go is older.

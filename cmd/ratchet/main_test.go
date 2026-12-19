@@ -139,7 +139,7 @@ func TestMissingBaselineExit2(t *testing.T) {
 }
 
 func (e *env) report(t *testing.T, name string, muts ...string) string {
-	return e.write(t, name, `{"files":[{"file_name":"f.go","mutations":[`+strings.Join(muts, ",")+`]}]}`)
+	return e.write(t, name, `{"schema_version":1,"files":[{"file_name":"f.go","mutations":[`+strings.Join(muts, ",")+`]}]}`)
 }
 
 func mut(status string, line int) string {
@@ -165,6 +165,7 @@ func TestMutationFlow(t *testing.T) {
 	assert.Contains(t, out, "Survivors")
 	assert.Contains(t, out, "f.go:3:2 T")
 	assert.Contains(t, out, "b/f.go:5:2 T")
+	assert.NotContains(t, out, "none")
 	assert.NotContains(t, out, "total")
 
 	code, _, _ = e.mutate("rebaseline", "./b="+bRep)
@@ -176,13 +177,26 @@ func TestMutationFlow(t *testing.T) {
 	assert.Contains(t, out, "NEW (under floor)")
 }
 
+func TestMutationListsErrored(t *testing.T) {
+	e := newEnv(t)
+	e.write(t, "baseline.txt", "./b 100.0\n")
+	rep := e.report(t, "b.json", mut("KILLED", 1), mut("ERRORED", 2), mut("ERRORED", 3))
+
+	code, out, _ := e.mutate("check", "./b="+rep)
+	assert.Equal(t, 0, code)
+	assert.Contains(t, out, "./b: 2 mutants ERRORED, left out of the score\n")
+	assert.Contains(t, out, "Survivors\n  none\n")
+}
+
 func TestMutationErrorsExit2(t *testing.T) {
 	e := newEnv(t)
 	e.write(t, "baseline.txt", "./b 100.0\n")
 	bad := e.write(t, "bad.json", "{")
 	good := e.report(t, "good.json", mut("KILLED", 1))
+	v06 := e.write(t, "v06.json", `{"files":[]}`)
 	for name, reports := range map[string][]string{
 		"bad json":        {"./b=" + bad},
+		"no schema":       {"./b=" + v06},
 		"outside module":  {"../x=" + good},
 		"malformed":       {"nopath"},
 		"no reports":      {},

@@ -29,8 +29,3 @@ updates:
       go:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-    ignore:
-      # govulncheck v1.7.0 built against x/tools v0.53.0 fails to type-check
-      # the standard library, which fails scan.sh (go.mod). Lift this
-      # with the govulncheck release that builds against it.
-      - dependency-name: "golang.org/x/tools"

@@ -30,16 +30,16 @@ func TestLoadScoresAndSurvivors(t *testing.T) {
 	mod := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(mod, "internal", "x"), 0o750))
 	root := filepath.Join(mod, "root.json")
-	writeFile(t, root, `{"files":[{"file_name":"fsm.go","mutations":[`+
+	writeFile(t, root, `{"schema_version":1,"files":[{"file_name":"fsm.go","mutations":[`+
 		mut("CONDITIONALS_BOUNDARY", "KILLED", 12, 7)+","+
 		mut("CONDITIONALS_NEGATION", "TIMED OUT", 13, 1)+","+
 		mut("ARITHMETIC_BASE", "LIVED", 20, 3)+","+
 		mut("ARITHMETIC_BASE", "NOT COVERED", 30, 3)+","+
 		mut("ARITHMETIC_BASE", "NOT VIABLE", 31, 3)+`]}]}`)
 	sub := filepath.Join(mod, "sub.json")
-	writeFile(t, sub, `{"files":[{"file_name":"a.go","mutations":[`+mut("X", "LIVED", 2, 4)+`]},{"file_name":"b.go","mutations":[`+mut("Y", "KILLED", 1, 1)+`]}]}`)
+	writeFile(t, sub, `{"schema_version":1,"files":[{"file_name":"a.go","mutations":[`+mut("X", "LIVED", 2, 4)+`]},{"file_name":"b.go","mutations":[`+mut("Y", "KILLED", 1, 1)+`]}]}`)
 	empty := filepath.Join(mod, "empty.json")
-	writeFile(t, empty, `{"files":[{"file_name":"c.go","mutations":[`+mut("X", "NOT COVERED", 2, 4)+`]}]}`)
+	writeFile(t, empty, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+mut("X", "NOT COVERED", 2, 4)+`]}]}`)
 
 	l := &Loader{ModuleDir: mod}
 	res, err := l.Load([]*Spec{{"internal/x", sub}, {".", root}, {"./", empty}})
@@ -57,17 +57,35 @@ func TestLoadScoresAndSurvivors(t *testing.T) {
 	assert.Equal(t, []string{"fsm.go:20:3 ARITHMETIC_BASE", "internal/x/a.go:2:4 X"}, got)
 }
 
+func TestStatusesWithoutVerdictAreNotScored(t *testing.T) {
+	mod := t.TempDir()
+	r := filepath.Join(mod, "r.json")
+	writeFile(t, r, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+
+		mut("X", "KILLED", 1, 1)+","+mut("X", "RUN TIMED OUT", 2, 1)+","+mut("X", "LIVED", 3, 1)+","+
+		mut("X", "ERRORED", 4, 1)+","+mut("X", "FLAKY", 5, 1)+","+mut("X", "SKIPPED", 6, 1)+","+
+		mut("X", "NOT VIABLE", 7, 1)+","+mut("X", "NOT COVERED", 8, 1)+","+mut("X", "TIMED OUT", 9, 1)+`]}]}`)
+	require.NoError(t, os.MkdirAll(filepath.Join(mod, "clean"), 0o750))
+	clean := filepath.Join(mod, "clean.json")
+	writeFile(t, clean, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+mut("X", "KILLED", 1, 1)+`]}]}`)
+	res, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", r}, {"./clean", clean}})
+	require.NoError(t, err)
+
+	assert.InDelta(t, 75, res.Scores().Packages["."], 0.001, "RUN TIMED OUT is caught; ERRORED, FLAKY, SKIPPED are left out")
+	assert.Equal(t, Counts{Killed: 1, TimedOut: 1, RunTimedOut: 1, Lived: 1, Errored: 1, Flaky: 1, Skipped: 1, NotViable: 1, NotCovered: 1}, res.Packages["."].Counts)
+	assert.Equal(t, map[string]int{".": 1}, res.Errored())
+}
+
 func TestNotViableIsNotScored(t *testing.T) {
 	mod := t.TempDir()
 	r := filepath.Join(mod, "r.json")
-	writeFile(t, r, `{"files":[{"file_name":"c.go","mutations":[`+
+	writeFile(t, r, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+
 		mut("X", "KILLED", 1, 1)+","+mut("X", "NOT VIABLE", 2, 1)+","+mut("X", "NOT VIABLE", 3, 1)+`]}]}`)
 	res, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", r}})
 	require.NoError(t, err)
 	assert.InDelta(t, 100, res.Scores().Packages["."], 0.001)
 
 	onlyNotViable := filepath.Join(mod, "nv.json")
-	writeFile(t, onlyNotViable, `{"files":[{"file_name":"c.go","mutations":[`+mut("X", "NOT VIABLE", 1, 1)+`]}]}`)
+	writeFile(t, onlyNotViable, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+mut("X", "NOT VIABLE", 1, 1)+`]}]}`)
 	res, err = (&Loader{ModuleDir: mod}).Load([]*Spec{{".", onlyNotViable}})
 	require.NoError(t, err)
 	assert.Empty(t, res.Scores().Packages)
@@ -79,7 +97,7 @@ func TestAbsentPolicy(t *testing.T) {
 	writeFile(t, filepath.Join(mod, "kept", "k.go"), "package k\n")
 	writeFile(t, filepath.Join(mod, "testsonly", "a_test.go"), "package a\n")
 	rep := filepath.Join(mod, "r.json")
-	writeFile(t, rep, `{"files":[{"file_name":"r.go","mutations":[`+mut("X", "NOT COVERED", 1, 1)+`]}]}`)
+	writeFile(t, rep, `{"schema_version":1,"files":[{"file_name":"r.go","mutations":[`+mut("X", "NOT COVERED", 1, 1)+`]}]}`)
 	res, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{"./run", rep}})
 	require.NoError(t, err)
 
@@ -93,7 +111,7 @@ func TestAbsentPolicy(t *testing.T) {
 func TestUnscoredPackage(t *testing.T) {
 	mod := t.TempDir()
 	r := filepath.Join(mod, "r.json")
-	writeFile(t, r, `{"files":[{"file_name":"c.go","mutations":[`+mut("X", "NOT COVERED", 2, 4)+`]}]}`)
+	writeFile(t, r, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+mut("X", "NOT COVERED", 2, 4)+`]}]}`)
 	res, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", r}})
 	require.NoError(t, err)
 	assert.Empty(t, res.Scores().Packages)
@@ -103,12 +121,27 @@ func TestUnscoredPackage(t *testing.T) {
 func TestLoadErrors(t *testing.T) {
 	mod := t.TempDir()
 	good := filepath.Join(mod, "good.json")
-	writeFile(t, good, `{"files":[]}`)
+	writeFile(t, good, `{"schema_version":1,"files":[]}`)
 	bad := filepath.Join(mod, "bad.json")
 	writeFile(t, bad, `{nope`)
 	status := filepath.Join(mod, "status.json")
-	writeFile(t, status, `{"files":[{"file_name":"a.go","mutations":[`+mut("X", "WAT", 1, 1)+`]}]}`)
+	writeFile(t, status, `{"schema_version":1,"files":[{"file_name":"a.go","mutations":[`+mut("X", "WAT", 1, 1)+`]}]}`)
+	runnable := filepath.Join(mod, "runnable.json")
+	writeFile(t, runnable, `{"schema_version":1,"files":[{"file_name":"a.go","mutations":[`+mut("X", "RUNNABLE", 1, 1)+`]}]}`)
+	noSchema := filepath.Join(mod, "v06.json")
+	writeFile(t, noSchema, `{"files":[]}`)
+	none := filepath.Join(mod, "none.json")
+	writeFile(t, none, `{"schema_version":1,"files":[{"file_name":"a.go","mutations":[]}]}`)
+	newSchema := filepath.Join(mod, "v2.json")
+	writeFile(t, newSchema, `{"schema_version":2,"files":[]}`)
+	_, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", none}})
+	assert.ErrorContains(t, err, "gremlins found nothing to mutate in .; take it out of packages.txt")
+
 	tests := map[string]*Spec{
+		"runnable":       {".", runnable},
+		"no mutants":     {".", none},
+		"no schema":      {".", noSchema},
+		"newer schema":   {".", newSchema},
 		"outside":        {"../other", good},
 		"missing dir":    {"./nope", good},
 		"bad json":       {".", bad},
