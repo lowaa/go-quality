@@ -45,6 +45,15 @@ module_goroot() {
   GOTOOLCHAIN=auto go env GOROOT
 }
 
+# x/tools asks go for the standard library's language version with
+# GO111MODULE=off. An older Go on PATH cannot switch toolchains in that
+# mode and reports its own version instead (golang/go#68495).
+with_module_go() {
+  local root
+  root="$(module_goroot)" || return 1
+  PATH="${root}/bin:${PATH}" "$@"
+}
+
 # The tools type-check with the go/types they were built with, so they must
 # be built by the module's own toolchain, or they reject newer language
 # features: GOTOOLCHAIN=auto fetches it where the installed Go is older.

@@ -86,7 +86,7 @@ collect_module() { # collect_module MODULE_DIR N
   echo "${rel}" > "${dir}/dir"
   echo "== ${name}: dead code, duplication, complexity" >&2
   pushd "${mod}" > /dev/null
-  collect "${name}: deadcode" "${dir}/deadcode.json" "${TOOLS_BIN}/deadcode" -test -json ./...
+  collect "${name}: deadcode" "${dir}/deadcode.json" with_module_go "${TOOLS_BIN}/deadcode" -test -json ./...
   collect "${name}: staticcheck" "${dir}/staticcheck.json" staticcheck_unused
   if source_files > "${dir}/files" 2> "${dir}/files.err"; then
     collect "${name}: dupl" "${dir}/dupl.txt" "${TOOLS_BIN}/dupl" -files -t "${DUPL_THRESHOLD}" < "${dir}/files"

@@ -121,7 +121,8 @@ func TestUnscoredPackage(t *testing.T) {
 func TestLoadErrors(t *testing.T) {
 	mod := t.TempDir()
 	good := filepath.Join(mod, "good.json")
-	writeFile(t, good, `{"schema_version":1,"files":[]}`)
+	files := `"files":[{"file_name":"a.go","mutations":[` + mut("X", "KILLED", 1, 1) + `]}]}`
+	writeFile(t, good, `{"schema_version":1,`+files)
 	bad := filepath.Join(mod, "bad.json")
 	writeFile(t, bad, `{nope`)
 	status := filepath.Join(mod, "status.json")
@@ -129,11 +130,11 @@ func TestLoadErrors(t *testing.T) {
 	runnable := filepath.Join(mod, "runnable.json")
 	writeFile(t, runnable, `{"schema_version":1,"files":[{"file_name":"a.go","mutations":[`+mut("X", "RUNNABLE", 1, 1)+`]}]}`)
 	noSchema := filepath.Join(mod, "v06.json")
-	writeFile(t, noSchema, `{"files":[]}`)
+	writeFile(t, noSchema, "{"+files)
 	none := filepath.Join(mod, "none.json")
 	writeFile(t, none, `{"schema_version":1,"files":[{"file_name":"a.go","mutations":[]}]}`)
 	newSchema := filepath.Join(mod, "v2.json")
-	writeFile(t, newSchema, `{"schema_version":2,"files":[]}`)
+	writeFile(t, newSchema, `{"schema_version":2,`+files)
 	_, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", none}})
 	assert.ErrorContains(t, err, "gremlins found nothing to mutate in .; take it out of packages.txt")
 

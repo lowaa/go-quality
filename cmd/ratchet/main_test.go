@@ -193,7 +193,7 @@ func TestMutationErrorsExit2(t *testing.T) {
 	e.write(t, "baseline.txt", "./b 100.0\n")
 	bad := e.write(t, "bad.json", "{")
 	good := e.report(t, "good.json", mut("KILLED", 1))
-	v06 := e.write(t, "v06.json", `{"files":[]}`)
+	v06 := e.write(t, "v06.json", `{"files":[{"file_name":"f.go","mutations":[`+mut("KILLED", 1)+`]}]}`)
 	for name, reports := range map[string][]string{
 		"bad json":        {"./b=" + bad},
 		"no schema":       {"./b=" + v06},

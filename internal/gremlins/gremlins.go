@@ -14,9 +14,9 @@ import (
 	"github.com/lowaa/go-quality/internal/ratchet"
 )
 
-// Counts holds a package's mutants by status. TimedOut is gremlins' own
-// timeout, RunTimedOut the test binary's -timeout; both mean the tests noticed
-// the mutant, as a mutant that never finishes would fail them.
+// Counts holds a package's mutants by status. The ratchet counts both timeout
+// types as caught for consistency with existing baselines. TimedOut includes
+// build time, while RunTimedOut comes from the test binary itself.
 type Counts struct {
 	Killed, Lived, TimedOut, RunTimedOut int
 	// No verdict: NotCovered (no test runs the line), NotViable (it doesn't

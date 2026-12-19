@@ -8,6 +8,7 @@
 # exit status.
 set -euo pipefail
 
+printf '%s\n' "$@" > "${STUB_STATE}/args"
 report=
 while (($# > 0)); do
   if [[ "$1" == -o ]]; then

@@ -128,16 +128,13 @@ if [[ -z "${out}" ]]; then
 fi
 mkdir -p "${out}"
 
-# Each mutant's tests time out at this many times the package's own test
-# time. gremlins' default of 3 times out mutants on a busy machine whose
-# tests would pass, and a timeout counts as caught, inflating the score.
+# Allow for a busy machine. A timeout counts as caught, so a short
+# deadline can inflate the score by timing out survivors.
 timeout_coefficient="${MUTATION_TIMEOUT_COEFFICIENT:-10}"
 workers="${MUTATION_WORKERS:-$(($(nproc) < 4 ? $(nproc) : 4))}"
 
-# Every mutator type is set here, so a gremlins bump that changes its
-# defaults can't move every repo's scores unannounced: v0.9 turned on the
-# four set false below, which stay off until a release enables them on
-# purpose.
+# Keep the v0.6 mutator set across upgrades. Enabling additional mutators
+# changes every consumer's baseline.
 mutators=(--arithmetic-base=true --conditionals-boundary=true
   --conditionals-negation=true --increment-decrement=true
   --invert-negatives=true --invert-assignments=false --invert-bitwise=false
@@ -167,10 +164,8 @@ for pkg in "${packages[@]}"; do
     echo "mutation.sh: gremlins failed or timed out on ${pkg}" >&2
     exit 2
   }
-  # gremlins v0.6.0 wrote no report for a package it found nothing to mutate
-  # in; later ones write an empty one, which ratchet rejects.
   [[ -f "${json}" ]] || {
-    echo "mutation.sh: gremlins found nothing to mutate in ${pkg}; take it out of packages.txt" >&2
+    echo "mutation.sh: gremlins wrote no report for ${pkg}" >&2
     exit 2
   }
   reports+=(--report "${pkg}=${json}")

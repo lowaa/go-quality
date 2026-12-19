@@ -53,6 +53,14 @@ assert_no_orphans() {
   ((n > 0))
 }
 
+@test "the four extra mutators enabled by gremlins v0.9 stay off" {
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  for name in invert-assignments invert-bwassign invert-logical remove-self-assignments; do
+    grep -Fx -- "--${name}=false" "${STUB_STATE}/args"
+  done
+}
+
 @test "a test process gremlins leaves behind is killed, and the lock is free, when mutation.sh returns" {
   run flock "${lock}" bash "${GQ}/scripts/mutation.sh"
   [[ "${status}" -eq 0 ]]
