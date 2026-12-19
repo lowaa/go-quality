@@ -21,7 +21,8 @@ SCAN_REPORT_DIR="${SCAN_REPORT_DIR:-${REPO}/security-reports}"
 # reads as clean.
 scan_go() { # scan_go MODULE_DIR NAME
   local out="${SCAN_REPORT_DIR}/govulncheck-$2.sarif"
-  (cd "$1" && GOMEMLIMIT=3GiB GOMAXPROCS=2 "${TOOLS_BIN}/govulncheck" -format sarif ./...) |
+  (cd "$1" && GOMEMLIMIT=3GiB GOMAXPROCS=2 with_module_go \
+    "${TOOLS_BIN}/govulncheck" -format sarif ./...) |
     "${TOOLS_BIN}/sarif" dedupe > "${out}.tmp" || {
     rm -f "${out}.tmp"
     echo "scan.sh: govulncheck or its report's clean-up failed in $2" >&2

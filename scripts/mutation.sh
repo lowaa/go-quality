@@ -46,9 +46,10 @@ for pkg in "${packages[@]}"; do
 done
 
 # gremlins runs in a session of its own, and whatever is left in it when
-# this script exits, however it exits, is killed. gremlins v0.6.0 kills only
-# `go` when a mutant's tests time out, which orphans the test binary; one
-# that ignores its own -timeout then runs on after the run is over.
+# this script exits, however it exits, is killed. gremlins kills a timed-out
+# mutant's process group, but a test that starts a group of its own (a
+# server it runs in the background, say) leaves that kill, and would run on
+# after the run is over.
 session='' leader_reaped=''
 session_running() {
   local stat
@@ -127,11 +128,18 @@ if [[ -z "${out}" ]]; then
 fi
 mkdir -p "${out}"
 
-# Each mutant's tests time out at this many times the package's own test
-# time. gremlins' default of 3 times out mutants on a busy machine whose
-# tests would pass, and a timeout counts as caught, inflating the score.
+# Allow for a busy machine. A timeout counts as caught, so a short
+# deadline can inflate the score by timing out survivors.
 timeout_coefficient="${MUTATION_TIMEOUT_COEFFICIENT:-10}"
 workers="${MUTATION_WORKERS:-$(($(nproc) < 4 ? $(nproc) : 4))}"
+
+# Keep the v0.6 mutator set across upgrades. Enabling additional mutators
+# changes every consumer's baseline.
+mutators=(--arithmetic-base=true --conditionals-boundary=true
+  --conditionals-negation=true --increment-decrement=true
+  --invert-negatives=true --invert-assignments=false --invert-bitwise=false
+  --invert-bwassign=false --invert-logical=false --invert-loopctrl=false
+  --remove-self-assignments=false)
 
 reports=() n=0
 for pkg in "${packages[@]}"; do
@@ -144,7 +152,7 @@ for pkg in "${packages[@]}"; do
   start_session "${json%.json}.log" env GOFLAGS=-count=1 \
     timeout "${MUTATION_PACKAGE_TIMEOUT:-1500}" \
     "${TOOLS_BIN}/gremlins" unleash --workers "${workers}" \
-    --timeout-coefficient "${timeout_coefficient}" \
+    --timeout-coefficient "${timeout_coefficient}" "${mutators[@]}" \
     --coverpkg "${pkg}" -o "${json}" "${pkg}"
   rc=0
   wait "${session}" || rc=$?
@@ -156,9 +164,8 @@ for pkg in "${packages[@]}"; do
     echo "mutation.sh: gremlins failed or timed out on ${pkg}" >&2
     exit 2
   }
-  # gremlins writes no report for a package it found nothing to mutate in.
   [[ -f "${json}" ]] || {
-    echo "mutation.sh: gremlins found nothing to mutate in ${pkg}; take it out of packages.txt" >&2
+    echo "mutation.sh: gremlins wrote no report for ${pkg}" >&2
     exit 2
   }
   reports+=(--report "${pkg}=${json}")
