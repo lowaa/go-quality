@@ -2,7 +2,7 @@
 # A score may rise; a fall of more than 0.1 points fails.
 
 ./cmd/health 88.5
-./cmd/ratchet 91.7
+./cmd/ratchet 92.7
 ./cmd/sarif 90.9
 ./internal/coverage 100.0
 ./internal/gosrc 100.0
@@ -10,4 +10,4 @@
 ./internal/health 97.3
 ./internal/ratchet 97.6
 ./internal/sarif 98.0
-total 96.5
+total 96.6

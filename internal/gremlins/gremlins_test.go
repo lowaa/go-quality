@@ -157,6 +157,20 @@ func TestLoadErrors(t *testing.T) {
 	}
 }
 
+func TestPackageOutsideModule(t *testing.T) {
+	mod := filepath.Join(t.TempDir(), "mod")
+	sibling := filepath.Join(filepath.Dir(mod), "sibling")
+	require.NoError(t, os.MkdirAll(mod, 0o750))
+	require.NoError(t, os.MkdirAll(sibling, 0o750))
+	// All exist, so only the outside check can refuse them.
+	for _, pkg := range []string{"..", "../sibling", "/"} {
+		t.Run(pkg, func(t *testing.T) {
+			_, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{pkg, "unread.json"}})
+			assert.ErrorContains(t, err, "is outside the module")
+		})
+	}
+}
+
 func TestParseSpec(t *testing.T) {
 	s, err := ParseSpec("./internal/x=/tmp/a=b.json")
 	require.NoError(t, err)
