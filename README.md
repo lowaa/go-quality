@@ -122,6 +122,7 @@ gremlins (v0.9.2, Apache-2.0) changes the code one way at a time (`<` to `<=`, `
 - **Adding a package:** add it to `mutation_baseline/packages.txt` with its first tests, then run `./mutation.sh --rebaseline --packages=<it>`.
 - **Process cleanup.** gremlins kills the whole process group when a mutant times out. A test can still start a separate group, so `mutation.sh` runs gremlins in its own session and kills any processes left there on completion, error, SIGHUP, SIGINT or SIGTERM. A process that creates its own session escapes that cleanup. Even then, it cannot hold a caller's lock (`flock LOCK ./mutation.sh`). The wrapper redirects stdin from `/dev/null`, sends output to the log and closes all other inherited file descriptors.
 - **Tuning.** gremlins scales each package's test time by `MUTATION_TIMEOUT_COEFFICIENT` (default 10), with a minimum of one second before scaling and a separate build allowance. `MUTATION_PACKAGE_TIMEOUT` limits the entire gremlins invocation (default 1500 seconds). `MUTATION_WORKERS` defaults to at most 4.
+- **After moving the go-quality pin,** run `./mutation.sh` on that pull request's branch, or dispatch the `mutation` workflow on it. CI doesn't run it on pull requests, so a mutator the new release adds would otherwise first fail the weekly run. To see it before the release, run `GOQUALITY_DIR=../go-quality ./mutation.sh`. Add a test for each new survivor, or suppress an equivalent mutant with its reason. Rebaseline only what is left, alone in its commit.
 
 ## Security scans: `scan.sh`
 
