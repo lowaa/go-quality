@@ -53,10 +53,15 @@ assert_no_orphans() {
   ((n > 0))
 }
 
-@test "the four extra mutators enabled by gremlins v0.9 stay off" {
+@test "every mutator is set explicitly, so a gremlins upgrade can't change the set" {
   run bash "${GQ}/scripts/mutation.sh"
   [[ "${status}" -eq 0 ]]
-  for name in invert-assignments invert-bwassign invert-logical remove-self-assignments; do
+  for name in arithmetic-base conditionals-boundary conditionals-negation \
+    increment-decrement invert-negatives invert-assignments invert-bwassign \
+    invert-logical remove-self-assignments; do
+    grep -Fx -- "--${name}=true" "${STUB_STATE}/args"
+  done
+  for name in invert-bitwise invert-loopctrl; do
     grep -Fx -- "--${name}=false" "${STUB_STATE}/args"
   done
 }

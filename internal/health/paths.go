@@ -31,10 +31,10 @@ func (p *Paths) Rel(name string) string {
 }
 
 // roots is the repo's path as given and with symlinks resolved, as a tool
-// may report either.
+// may report either. They are often the same path, which is harmless.
 func (p *Paths) roots() []string {
 	roots := []string{p.Repo}
-	if real, err := filepath.EvalSymlinks(p.Repo); err == nil && real != p.Repo {
+	if real, err := filepath.EvalSymlinks(p.Repo); err == nil {
 		roots = append(roots, real)
 	}
 	return roots

@@ -133,13 +133,13 @@ mkdir -p "${out}"
 timeout_coefficient="${MUTATION_TIMEOUT_COEFFICIENT:-10}"
 workers="${MUTATION_WORKERS:-$(($(nproc) < 4 ? $(nproc) : 4))}"
 
-# Keep the v0.6 mutator set across upgrades. Enabling additional mutators
-# changes every consumer's baseline.
+# Every mutator is named, so a gremlins upgrade that changes its defaults
+# can't change every consumer's baseline.
 mutators=(--arithmetic-base=true --conditionals-boundary=true
   --conditionals-negation=true --increment-decrement=true
-  --invert-negatives=true --invert-assignments=false --invert-bitwise=false
-  --invert-bwassign=false --invert-logical=false --invert-loopctrl=false
-  --remove-self-assignments=false)
+  --invert-negatives=true --invert-assignments=true --invert-bitwise=false
+  --invert-bwassign=true --invert-logical=true --invert-loopctrl=false
+  --remove-self-assignments=true)
 
 reports=() n=0
 for pkg in "${packages[@]}"; do

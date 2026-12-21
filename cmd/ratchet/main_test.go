@@ -129,6 +129,21 @@ func TestCoverageUsageAndMeasureErrorsExit2(t *testing.T) {
 	}
 }
 
+func TestModuleAndBaselineAreEachRequired(t *testing.T) {
+	e := newEnv(t)
+	p := e.profile(t, 1, 1)
+	for name, args := range map[string][]string{
+		"no module":   {"coverage", "--baseline", e.baseline, "--mode", "rebaseline", "--profile", p},
+		"no baseline": {"coverage", "--module", e.dir, "--mode", "rebaseline", "--profile", p},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, _, errOut := e.exec(args...)
+			assert.Equal(t, 2, code)
+			assert.Contains(t, errOut, "--module and --baseline are required")
+		})
+	}
+}
+
 func TestMissingBaselineExit2(t *testing.T) {
 	e := newEnv(t)
 	for _, mode := range []string{"check", "prune"} {

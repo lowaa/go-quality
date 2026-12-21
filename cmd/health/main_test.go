@@ -115,6 +115,9 @@ func TestRunIncompleteStillWritesReport(t *testing.T) {
 }
 
 func TestRunUsageErrors(t *testing.T) {
+	// Mutating the flag check lets a run through, which writes its report to
+	// the relative --out: keep that out of the source tree.
+	t.Chdir(t.TempDir())
 	tests := map[string][]string{
 		"no flags":    {},
 		"no repo":     {"--raw", "r", "--out", "o"},
