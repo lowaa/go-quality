@@ -2,7 +2,7 @@
 
 Shared quality tooling for the lowaa Go repos: pinned linters, coverage and mutation ratchets, security scans, and reusable CI. Each repo pins one version of it in `tools/go.mod`. A fix lands here once, and reaches a repo when its pin moves.
 
-It started as go-fsm's `tools/`.
+It started as go-statechart's `tools/`.
 
 ## Putting a repo on it
 
@@ -31,12 +31,12 @@ The scripts need bash, GNU coreutils, util-linux (`setsid`), procps (`ps`, `pkil
 
 ### Moving a repo onto go-quality
 
-A repo that already has its own tooling (go-fsm's `tools/`) removes it first, as `adopt.sh` refuses to run while `tools/` holds anything but the pin:
+A repo that already has its own tooling (go-statechart's `tools/`) removes it first, as `adopt.sh` refuses to run while `tools/` holds anything but the pin:
 
 - `tools/` apart from `go.mod` and `go.sum`: the old CLI, scripts, `revive.toml` and `tools/quality_baseline/`. The tools module has no code any more, so it has no baseline.
 - `staticcheck.conf`: go-quality passes the checks on the command line, which overrides any config file.
 - `.github/actions/setup/`: the reusable workflows set up Go themselves.
-- Code scanning keeps alerts under the old SARIF categories (go-fsm's `govulncheck-go-fsm` and `govulncheck-tools`). go-quality uploads under `govulncheck` and `gitleaks`, so delete the old categories' alerts once the new ones appear.
+- Code scanning keeps alerts under the old SARIF categories (go-statechart's `govulncheck-go-fsm`, from its former name, and `govulncheck-tools`). go-quality uploads under `govulncheck` and `gitleaks`, so delete the old categories' alerts once the new ones appear.
 
 Then run `adopt.sh`, and move any repo-specific setting into `goquality.env`.
 
