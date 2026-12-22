@@ -64,6 +64,8 @@ Point the repo at a local checkout: `GOQUALITY_DIR=../go-quality ./test.sh`. Wit
 
 Tag `vX.Y.Z` on main. Before v1, a minor release may add a check or bump a tool that reports new findings: say so in the release notes, and each repo fixes them in the Dependabot pull request that brings it.
 
+A release that raises `go.mod`'s `go` line (keep `template/tools/go.mod.tmpl`'s the same) raises it in each repo's `tools/go.mod` too. CI's setup-go installs the version in the repo's root `go.mod` and sets `GOTOOLCHAIN=local`, so a repo on an older Go fails until its root `go` line is raised in the same pull request. Say so in the release notes.
+
 The reusable workflows and the scripts meet at an interface, and a repo's two pins (the workflows' SHA and `tools/go.mod`) arrive in separate Dependabot pull requests. Keep that interface working across one release in either direction, or say in the release notes that both pull requests must be merged together. The interface covers:
 - the entrypoint names (`test.sh`, `quality.sh`, `scan.sh`, `mutation.sh`)
 - the report names (`govulncheck-root.sarif`, `gitleaks.sarif`)
