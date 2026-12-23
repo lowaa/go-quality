@@ -11,7 +11,6 @@ scripts/adopt.sh ../go-db v0.1.0     # copies template/ in, pinned to the releas
 cd ../go-db
 ./test.sh                            # lint, vet, tests
 ./quality.sh --rebaseline            # start the coverage baseline
-./mutation.sh --rebaseline --packages=./a,./b   # and the mutation one, for the packages listed in mutation_baseline/packages.txt
 ```
 
 Run `adopt.sh` on a clean tree and review the diff. It overwrites go-quality's files (the entrypoints, the pin, Dependabot). A workflow that already exists keeps the repo's contents, since that is where a repo sets the reusable workflows' inputs (`timeout-minutes`, say): only its go-quality pin moves, and `adopt.sh` prints how it differs from the template, so a change go-quality makes there can be taken by hand. Rerun it with a new version to move a repo to that release. A repo then carries:
@@ -113,6 +112,7 @@ This runs each module's tests once, with `-coverpkg` set to all of the module's 
 
 gremlins (v0.9.2, Apache-2.0) changes the code one way at a time (`<` to `<=`, `+` to `-`, ...) and runs the package's tests. A mutant the tests don't notice is a **survivor**: a line the tests run but don't check. The run lists each survivor as `file:line:column TYPE`.
 
+- **When it runs:** weekly on `main`, by the repo's `mutation` workflow, never before or on a pull request. That run reports a fallen score on its own, and it is fixed in its own change. Run it by hand only for work on mutation testing itself, such as starting a repo's baseline, strengthening tests after a fallen score, or changing the mutators.
 - **Score** is caught / (caught + survived). KILLED, TIMED OUT (the whole command, including compilation) and RUN TIMED OUT (the test binary's `-timeout`) count as caught. LIVED counts as survived.
 - **Excluded mutants** are NOT COVERED, NOT VIABLE, ERRORED, FLAKY and SKIPPED. The report lists the number of ERRORED mutants per package. FLAKY requires `--confirm-kills`, which the wrapper leaves off.
 - **A failed gremlins run** stops the check and prints its log. This includes runs that attempt mutants but get no KILLED or LIVED verdict, even if all time out. An empty report also fails the check.
@@ -121,10 +121,10 @@ gremlins (v0.9.2, Apache-2.0) changes the code one way at a time (`<` to `<=`, `
 - **Suppression** applies to a specific mutant with a reason. For example, `//nomutant:arithmetic-base a is always zero here` at the end of a line marks its arithmetic mutations SKIPPED. See the [gremlins directive](https://gremlins.dev/latest/usage/nomutant-directive/).
 - **Regresses when** a package is more than 2 points below its baseline, a new package is under 80%, or a package that was run, and is in the baseline, has no mutants the tests decided (all of them in code no test covers). `--prune` and `--rebaseline` work as in `quality.sh`. A baseline package left out of a run (`--packages`) is left alone, unless its source is gone, when `--prune` drops it.
 - **Packages are directories,** relative to the module root (`./engine`), not patterns: gremlins mutates a whole directory tree, so a subpackage's mutants would come out "not covered" and silently drop out of its parent's score.
-- **Adding a package:** add it to `mutation_baseline/packages.txt` with its first tests, then run `./mutation.sh --rebaseline --packages=<it>`.
+- **Adding a package:** add it to `mutation_baseline/packages.txt` with its first tests, and the weekly run scores it. Record its baseline in a change about mutation testing: `./mutation.sh --rebaseline --packages=<it>`, or `--prune` when it reaches 80%.
 - **Process cleanup.** gremlins kills the whole process group when a mutant times out. A test can still start a separate group, so `mutation.sh` runs gremlins in its own session and kills any processes left there on completion, error, SIGHUP, SIGINT or SIGTERM. A process that creates its own session escapes that cleanup. Even then, it cannot hold a caller's lock (`flock LOCK ./mutation.sh`). The wrapper redirects stdin from `/dev/null`, sends output to the log and closes all other inherited file descriptors.
 - **Tuning.** gremlins scales each package's test time by `MUTATION_TIMEOUT_COEFFICIENT` (default 10), with a minimum of one second before scaling and a separate build allowance. `MUTATION_PACKAGE_TIMEOUT` limits the entire gremlins invocation (default 1500 seconds). `MUTATION_WORKERS` defaults to at most 4.
-- **After moving the go-quality pin,** run `./mutation.sh` on that pull request's branch, or dispatch the `mutation` workflow on it. CI doesn't run it on pull requests, so a mutator the new release adds would otherwise first fail the weekly run. To see it before the release, run `GOQUALITY_DIR=../go-quality ./mutation.sh`. Add a test for each new survivor, or suppress an equivalent mutant with its reason. Rebaseline only what is left, alone in its commit.
+- **A go-quality release that adds mutators** can lower a repo's scores once its pin moves, and its next weekly run reports that. Before releasing one, try it on a repo with `GOQUALITY_DIR=../go-quality ./mutation.sh`. Add a test for each new survivor, or suppress an equivalent mutant with its reason. Rebaseline only what is left, alone in its commit.
 
 ## Security scans: `scan.sh`
 
