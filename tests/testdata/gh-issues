@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# A stub gh for mutation_issue.bats. It records each call in STUB_CALLS, its
+# arguments NUL separated and the call ended by a newline, and answers
+# `issue list` with STUB_ISSUES: "<number> <title>" lines, as the script's
+# --jq prints them. It fails the subcommand STUB_FAIL names.
+{
+  printf '%s\0' "$@"
+  echo
+} >> "${STUB_CALLS}"
+[[ "$2" != "${STUB_FAIL:-}" ]] || exit 1
+[[ "$1 $2" != "issue list" ]] || printf '%s\n' "${STUB_ISSUES:-}"

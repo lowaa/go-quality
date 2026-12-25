@@ -15,7 +15,11 @@ permissions:
 jobs:
   mutation:
     uses: ./.github/workflows/reusable-mutation.yml
+    permissions:
+      contents: read
+      issues: write
     with:
+      report-issue: true
       packages: ${{ inputs.packages }}
       tools-cache-files: |
         go.sum
