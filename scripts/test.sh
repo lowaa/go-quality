@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Lint, then go vet and go test -race over each of the repo's modules: what
-# CI's test job runs. Arguments go to `go test`, e.g. -run TestFire.
+# CI's test job runs. Arguments go to `go test`, e.g. -run TestFire, after
+# GOQUALITY_TEST_TIMEOUT's -timeout, so a -timeout among them wins.
 set -euo pipefail
 # shellcheck source=SCRIPTDIR/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -12,7 +13,7 @@ for mod in "${GO_MODULES[@]}"; do
   (
     cd "${mod}"
     go vet ./...
-    go test -race ./... "$@"
+    go test -race "${GO_TEST_TIMEOUT[@]}" ./... "$@"
   )
 done
 

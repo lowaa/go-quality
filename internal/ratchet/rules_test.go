@@ -159,3 +159,39 @@ func TestResultWrite(t *testing.T) {
 	assert.Regexp(t, `\./a\s+90\.0\s+85\.0\s+REGRESSED`, buf.String())
 	assert.Regexp(t, `\./b\s+-\s+50\.0\s+NEW \(under floor\)`, buf.String())
 }
+
+func TestUnbaselinedListsNewPackagesOnly(t *testing.T) {
+	rules := &Rules{Tolerance: 0.1, Floor: 80, HasTotal: true}
+	base := pkgs(map[string]float64{"./kept": 90})
+	cur := pkgs(map[string]float64{"./kept": 90, "./b": 85, "./a": 80, "./under": 10})
+	cur.SetTotal(70)
+	res := rules.Compare(base, cur)
+	assert.Equal(t, []string{"./a", "./b"}, res.Unbaselined(), "not the total, not one under the floor")
+
+	var buf bytes.Buffer
+	res.Write(&buf)
+	assert.Contains(t, buf.String(), "\nNo baseline entry, so only the floor holds them until a prune records them: ./a ./b\n")
+}
+
+func TestUnbaselinedNoneWritesNoLine(t *testing.T) {
+	rules := &Rules{Tolerance: 0.1, Floor: 80}
+	res := rules.Compare(pkgs(map[string]float64{"./a": 90}), pkgs(map[string]float64{"./a": 90}))
+	assert.Empty(t, res.Unbaselined())
+	var buf bytes.Buffer
+	res.Write(&buf)
+	assert.NotContains(t, buf.String(), "No baseline entry")
+}
+
+func TestNewFails(t *testing.T) {
+	base := pkgs(map[string]float64{"./a": 90})
+	cur := pkgs(map[string]float64{"./a": 90, "./b": 95})
+	warn := (&Rules{Tolerance: 0.1, Floor: 80}).Compare(base, cur)
+	assert.False(t, warn.Regressed)
+
+	fail := (&Rules{Tolerance: 0.1, Floor: 80, NewFails: true}).Compare(base, cur)
+	assert.True(t, fail.Regressed)
+	assert.Equal(t, New, verdicts(fail)["./b"])
+
+	same := (&Rules{Tolerance: 0.1, Floor: 80, NewFails: true}).Compare(base, pkgs(map[string]float64{"./a": 90}))
+	assert.False(t, same.Regressed, "nothing new, nothing fails")
+}

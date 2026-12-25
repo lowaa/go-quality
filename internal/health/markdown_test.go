@@ -27,7 +27,7 @@ func TestMarkdownEmptyReport(t *testing.T) {
 	assert.Contains(t, out, "# Repo health")
 	assert.Contains(t, out, "Commit `–`, 2026-03-04 05:06 UTC. Churn over the last 30 days.")
 	assert.Contains(t, out, "(schema 1)")
-	for _, h := range []string{"## Hotspots", "## Weakest-tested hot code", "## Dead code", "## Duplicates", "## Most complex functions", "## Change coupling", "## Test strength"} {
+	for _, h := range []string{"## Hotspots", "## Weakest-tested hot code", "## Not mutation-tested", "## Dead code", "## Duplicates", "## Most complex functions", "## Change coupling", "## Test strength"} {
 		assert.Contains(t, out, h)
 	}
 	assert.Contains(t, out, "None: no complex file changed in the window.")
@@ -35,6 +35,7 @@ func TestMarkdownEmptyReport(t *testing.T) {
 	assert.Contains(t, out, "None measured.")
 	assert.Contains(t, out, "None: no files usually changed together in the window.")
 	assert.Contains(t, out, "No coverage or mutation baseline.")
+	assert.Contains(t, out, "None: every package with a coverage score has a mutation score.")
 	assert.Equal(t, 2, countOf(out, "None found."))
 	assert.NotContains(t, out, "Incomplete")
 	assert.NotContains(t, out, "Other findings")
@@ -67,7 +68,11 @@ func TestMarkdownSections(t *testing.T) {
 	r.Complexity = []*Function{{Location: Location{File: "c.go", Line: 9}, Name: "pkg.Big", Complexity: 33}}
 	r.Coupling = []*Coupling{{A: "a.go", B: "b.go", SharedCommits: 4, Degree: 0.756}}
 	r.TestSources = []*TestSource{{Kind: "coverage", File: "quality_baseline/coverage.txt", Updated: "2026-01-02"}}
-	r.TestStrength = []*PackageScore{{Module: ".", Package: "./w", Coverage: f64(50)}, {Module: "sub", Package: ".", Mutation: f64(70)}}
+	r.TestStrength = []*PackageScore{
+		{Module: ".", Package: "./w", Coverage: f64(50)},
+		{Module: "sub", Package: ".", Mutation: f64(70)},
+		{Module: "sub", Package: "./both", Coverage: f64(90), Mutation: f64(85)},
+	}
 	r.Other = []*Finding{{Location: Location{File: "o.go", Line: 1}, Tool: "mine", Message: "smell"}}
 
 	out := render(t, r)
@@ -84,6 +89,8 @@ func TestMarkdownSections(t *testing.T) {
 		"- coverage: `quality_baseline/coverage.txt`, 2026-01-02",
 		"| `./w` | 50.0% | – |",
 		"| `sub .` | – | 70.0% |",
+		"## Not mutation-tested\n\nPackages with a coverage score and no mutation score",
+		"- `./w`: coverage 50.0%\n\n",
 		"## Other findings",
 		"- `o.go:1` smell (mine)",
 	} {
@@ -91,6 +98,8 @@ func TestMarkdownSections(t *testing.T) {
 	}
 	assert.NotContains(t, out, "None")
 	assert.NotContains(t, out, "No coverage or mutation baseline")
+	assert.NotContains(t, out, "- `sub .`:", "no coverage score")
+	assert.NotContains(t, out, "- `sub ./both`:", "has a mutation score")
 }
 
 func TestMarkdownTruncation(t *testing.T) {
@@ -101,6 +110,7 @@ func TestMarkdownTruncation(t *testing.T) {
 	for i := range 35 {
 		r.DeadCode = append(r.DeadCode, &DeadCode{Location: Location{File: fmt.Sprintf("d%02d.go", i)}, Tool: "t"})
 		r.Other = append(r.Other, &Finding{Location: Location{File: fmt.Sprintf("o%02d.go", i)}, Tool: "t"})
+		r.TestStrength = append(r.TestStrength, &PackageScore{Module: ".", Package: fmt.Sprintf("./u%02d", i), Coverage: f64(1)})
 	}
 	out := render(t, r)
 	assert.Contains(t, out, "The top 10 of 12.")
@@ -110,7 +120,9 @@ func TestMarkdownTruncation(t *testing.T) {
 	assert.Contains(t, out, "`d29.go`")
 	assert.NotContains(t, out, "`d30.go`")
 	assert.NotContains(t, out, "`o30.go`")
-	assert.Equal(t, 3, countOf(out, "The top"))
+	assert.Contains(t, out, "- `./u29`:")
+	assert.NotContains(t, out, "- `./u30`:")
+	assert.Equal(t, 4, countOf(out, "The top"))
 }
 
 func TestMarkdownNoTruncationAtTheLimit(t *testing.T) {

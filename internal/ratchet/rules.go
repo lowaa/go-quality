@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 )
 
 type Verdict string
@@ -35,6 +36,9 @@ type Rules struct {
 	Tolerance float64
 	Floor     float64
 	HasTotal  bool
+	// NewFails makes a package with no baseline entry a failure, so that a
+	// new package can't pass on the floor alone until someone prunes.
+	NewFails bool
 	// Absent decides for baseline packages missing from the current scores;
 	// nil means AbsentIgnore.
 	Absent func(pkg string) AbsentPolicy
@@ -103,6 +107,9 @@ func (r *Rules) newPackage(res *Result, name string, cur float64) {
 	}
 	res.add(name, nil, &cur, New)
 	res.Next.Packages[name] = Round1(cur)
+	if r.NewFails {
+		res.Regressed = true
+	}
 }
 
 func (r *Rules) absent(res *Result, name string, base float64) {
@@ -147,6 +154,19 @@ func (res *Result) add(name string, base, cur *float64, v Verdict) {
 	}
 }
 
+// Unbaselined lists the packages measured with no baseline entry and at or
+// above the floor: nothing holds them above the floor until a prune records
+// them.
+func (res *Result) Unbaselined() []string {
+	var names []string
+	for _, l := range res.Lines {
+		if l.Verdict == New && l.Name != totalName {
+			names = append(names, l.Name)
+		}
+	}
+	return names
+}
+
 func fmtScore(v *float64) string {
 	if v == nil {
 		return "-"
@@ -162,5 +182,8 @@ func (res *Result) Write(w io.Writer) {
 	_, _ = fmt.Fprintf(w, "%-*s  %8s  %8s  %s\n", width, "package", "baseline", "current", "verdict")
 	for _, l := range res.Lines {
 		_, _ = fmt.Fprintf(w, "%-*s  %8s  %8s  %s\n", width, l.Name, fmtScore(l.Baseline), fmtScore(l.Current), l.Verdict)
+	}
+	if names := res.Unbaselined(); len(names) > 0 {
+		_, _ = fmt.Fprintf(w, "\nNo baseline entry, so only the floor holds them until a prune records them: %s\n", strings.Join(names, " "))
 	}
 }

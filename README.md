@@ -46,8 +46,10 @@ Sourced by the scripts, if the repo has one:
 
 | Variable | Default | |
 |---|---|---|
-| `GOQUALITY_MODULES` | none | Nested modules to check too, space separated, relative to the root. Each needs a `go.mod`. Mutation testing and the uploaded govulncheck report cover only the root module. |
+| `GOQUALITY_MODULES` | none | Nested modules to check too, space separated, relative to the root. Each needs a `go.mod`, and has its own `quality_baseline/` and `mutation_baseline/`. The uploaded govulncheck report covers only the root module. |
 | `GOQUALITY_COVERAGE_EXCLUDE` | none | Extended regexp of import paths left out of coverage, e.g. `/prototypes(/\|$)`. |
+| `GOQUALITY_TEST_TIMEOUT` | go's, 10m | `go test -timeout` for `test.sh` and `quality.sh`, e.g. `30m`: the limit on each test binary's run. A `-timeout` given to `test.sh` wins. On a go-quality release older than this setting, `export GOFLAGS=-timeout=30m` here does the same. |
+| `GOQUALITY_NEW_PACKAGES` | `warn` | What `quality.sh` and `mutation.sh` do, in a check, with a package at or above 80% that has no baseline entry yet: `warn` names it after the table, `fail` fails the check until a `--prune` records it. |
 | `GOQUALITY_TEST_EXTRA` | none | A script, relative to the root, that `test.sh` runs after the Go tests: a repo's other tests, such as an e2e suite. It runs in full even when `test.sh` is given `go test` arguments such as `-run`. |
 | `GOQUALITY_SCAN_FAIL_ON_FINDINGS` | 0 | `1` makes `scan.sh` fail on any finding ("Security scans"). |
 | `GOQUALITY_HEALTH_COMMANDS` | none | The repo's own health collectors, space separated scripts relative to the root ("Health report"). |
@@ -107,6 +109,7 @@ The reusable workflows and the scripts meet at an interface, and a repo's two pi
 This runs each module's tests once, with `-coverpkg` set to all of the module's packages, so a package's coverage counts what any test reaches. `ratchet coverage` then compares the result with the module's `quality_baseline/coverage.txt`.
 
 - **Regresses when** a package or the total is more than 0.1 points below its baseline, or a package that isn't in the baseline is under **80%**. Generated files (`// Code generated ... DO NOT EDIT.`) are left out. So is anything `GOQUALITY_COVERAGE_EXCLUDE` names, such as compile-only stubs.
+- **A new package** at or above 80% passes, and the run names it after the table: until a `--prune` records it, only the 80% floor holds it. `GOQUALITY_NEW_PACKAGES=fail` fails the check instead.
 - **After an improvement,** run `./quality.sh --prune`. It raises entries that improved, adds new packages that reach 80%, and drops packages whose source is gone. It never lowers anything.
 - **`./quality.sh --rebaseline`** accepts the current numbers, whatever they are. Only do it deliberately, alone in its commit, with the commit message saying why.
 
@@ -123,7 +126,9 @@ gremlins (v0.9.2, Apache-2.0) changes the code one way at a time (`<` to `<=`, `
 - **An INVERT_LOGICAL survivor** usually means the tests never make one operand alone decide the condition. For `a == "" || b == ""`, test each one empty with the other set, and assert which error came back: a later check may fail the same way.
 - **Suppression** applies to a specific mutant with a reason. For example, `//nomutant:arithmetic-base a is always zero here` at the end of a line marks its arithmetic mutations SKIPPED. See the [gremlins directive](https://gremlins.dev/latest/usage/nomutant-directive/).
 - **Regresses when** a package is more than 2 points below its baseline, a new package is under 80%, or a package that was run, and is in the baseline, has no mutants the tests decided (all of them in code no test covers). `--prune` and `--rebaseline` work as in `quality.sh`. A baseline package left out of a run (`--packages`) is left alone, unless its source is gone, when `--prune` drops it.
-- **Packages are directories,** relative to the module root (`./engine`), not patterns: gremlins mutates a whole directory tree, so a subpackage's mutants would come out "not covered" and silently drop out of its parent's score.
+- **Modules:** the root and each `GOQUALITY_MODULES` one, each with its own `mutation_baseline/packages.txt` and `score.txt`. A module with neither is skipped. One whose `packages.txt` is missing or lists nothing, while its `score.txt` has entries, fails the run (exit 2): a lost list would otherwise switch its ratchet off.
+- **What it leaves out:** after each module's table, the run names its packages with tests that `packages.txt` doesn't list, and the packages scored with no baseline entry yet (`GOQUALITY_NEW_PACKAGES`, as for coverage). `health.md` names the packages with a coverage score and no mutation score.
+- **Packages are directories,** relative to the module root in `packages.txt` (`./engine`), and to the repo root in `--packages` (`./nested/engine`, which goes to the innermost module holding it), not patterns: gremlins mutates a whole directory tree, so a subpackage's mutants would come out "not covered" and silently drop out of its parent's score.
 - **Adding a package:** add it to `mutation_baseline/packages.txt` with its first tests, and the weekly run scores it. Record its baseline in a change about mutation testing: `./mutation.sh --rebaseline --packages=<it>`, or `--prune` when it reaches 80%.
 - **Process cleanup.** gremlins kills the whole process group when a mutant times out. A test can still start a separate group, so `mutation.sh` runs gremlins in its own session and kills any processes left there on completion, error, SIGHUP, SIGINT or SIGTERM. A process that creates its own session escapes that cleanup. Even then, it cannot hold a caller's lock (`flock LOCK ./mutation.sh`). The wrapper redirects stdin from `/dev/null`, sends output to the log and closes all other inherited file descriptors.
 - **Tuning.** gremlins scales each package's test time by `MUTATION_TIMEOUT_COEFFICIENT` (default 10), with a minimum of one second before scaling and a separate build allowance. `MUTATION_PACKAGE_TIMEOUT` limits the entire gremlins invocation (default 1500 seconds). `MUTATION_WORKERS` defaults to at most 4.
@@ -173,7 +178,7 @@ What it measures:
 | Change coupling | Pairs of files that share at least 3 commits, in at least half the commits of the less-changed one. Commits touching more than 30 files are left out, as a reformat couples everything. |
 | Weak tests | Go files that changed in the window whose package's weaker score is under 80% (a score not measured is left out; neither measured counts as 0): commits × (100 − that score) / 100. |
 
-`health.md` is the summary: the top hotspots, the weakest-tested hot code, dead code, duplicates, the most complex functions, change coupling and test strength. `health.json` has every list in full.
+`health.md` is the summary: the top hotspots, the weakest-tested hot code, the packages with a coverage score and no mutation score, dead code, duplicates, the most complex functions, change coupling and test strength. `health.json` has every list in full.
 
 ### `health.json`, schema 1
 

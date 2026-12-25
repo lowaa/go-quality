@@ -16,8 +16,8 @@ const (
 )
 
 const usage = `usage:
-  ratchet coverage --module DIR --baseline FILE --mode check|prune|rebaseline --profile FILE...
-  ratchet mutation --module DIR --baseline FILE --mode check|prune|rebaseline --report PKG=FILE.json...`
+  ratchet coverage --module DIR --baseline FILE --mode check|prune|rebaseline [--new warn|fail] --profile FILE...
+  ratchet mutation --module DIR --baseline FILE --mode check|prune|rebaseline [--new warn|fail] --report PKG=FILE.json...`
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -66,19 +66,36 @@ func (l *listFlag) Set(v string) error {
 	return nil
 }
 
+const (
+	newWarn = "warn"
+	newFail = "fail"
+)
+
 type commonFlags struct {
-	module, baseline, mode string
+	module, baseline, mode, newPolicy string
 }
 
 func (c *commonFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&c.module, "module", "", "module directory")
 	fs.StringVar(&c.baseline, "baseline", "", "baseline file")
 	fs.StringVar(&c.mode, "mode", "", "check, prune or rebaseline")
+	fs.StringVar(&c.newPolicy, "new", newWarn, "a package with no baseline entry in check mode: warn or fail")
+}
+
+// newFails reports whether a package with no baseline entry fails. Only a
+// check: prune and rebaseline are how it gets one.
+func (c *commonFlags) newFails() bool {
+	return c.newPolicy == newFail && c.mode == modeCheck
 }
 
 func (c *commonFlags) validate() error {
 	if c.module == "" || c.baseline == "" {
 		return errors.New("--module and --baseline are required")
+	}
+	switch c.newPolicy {
+	case newWarn, newFail:
+	default:
+		return fmt.Errorf("--new must be warn or fail, got %q", c.newPolicy)
 	}
 	switch c.mode {
 	case modeCheck, modePrune, modeRebaseline:

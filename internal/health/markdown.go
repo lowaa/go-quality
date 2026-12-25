@@ -33,6 +33,7 @@ func (m *MarkdownWriter) Write(r *Report) error {
 	m.header(r)
 	m.hotspots(r)
 	m.weakTests(r)
+	m.unmutated(r)
 	m.deadCode(r)
 	m.duplication(r)
 	m.complexity(r)
@@ -91,6 +92,27 @@ func (m *MarkdownWriter) weakTests(r *Report) {
 	m.printf("| File | Package | Commits | Coverage | Mutation | Score |\n|---|---|--:|--:|--:|--:|\n")
 	for _, w := range r.WeakTests[:n] {
 		m.printf("| `%s` | `%s` | %d | %s | %s | %.1f |\n", w.File, pkgLabel(w.Module, w.Package), w.Commits, pct(w.Coverage), pct(w.Mutation), w.Score)
+	}
+	m.printf("\n")
+}
+
+// unmutated names the packages with a coverage score and no mutation score:
+// the weak-tests ranking can't rank a score that was never measured, and in
+// the test-strength table they are only a dash.
+func (m *MarkdownWriter) unmutated(r *Report) {
+	var pkgs []*PackageScore
+	for _, s := range r.TestStrength {
+		if s.Coverage != nil && s.Mutation == nil {
+			pkgs = append(pkgs, s)
+		}
+	}
+	n := min(len(pkgs), mdLongList)
+	if !m.section("Not mutation-tested", len(pkgs), n, "None: every package with a coverage score has a mutation score.") {
+		return
+	}
+	m.printf("Packages with a coverage score and no mutation score, so nothing measures whether their tests would notice a fault. `mutation_baseline/packages.txt` lists the packages mutated.\n\n")
+	for _, s := range pkgs[:n] {
+		m.printf("- `%s`: coverage %s\n", pkgLabel(s.Module, s.Package), pct(s.Coverage))
 	}
 	m.printf("\n")
 }
