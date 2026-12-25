@@ -11,6 +11,7 @@ scripts/adopt.sh ../go-db v0.1.0     # copies template/ in, pinned to the releas
 cd ../go-db
 ./test.sh                            # lint, vet, tests
 ./quality.sh --rebaseline            # start the coverage baseline
+./mutation.sh --rebaseline           # start the mutation baseline, once mutation_baseline/packages.txt lists a package
 ```
 
 Run `adopt.sh` on a clean tree and review the diff. It overwrites go-quality's files (the entrypoints, the pin, Dependabot). A workflow that already exists keeps the repo's contents, since that is where a repo sets the reusable workflows' inputs (`timeout-minutes`, say): only its go-quality pin moves, and `adopt.sh` prints how it differs from the template, so a change go-quality makes there can be taken by hand. Rerun it with a new version to move a repo to that release. A repo then carries:

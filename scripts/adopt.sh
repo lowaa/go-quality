@@ -95,4 +95,4 @@ repin() { # repin WORKFLOW_FILE
   [[ "${dest}" != *.sh ]] || chmod +x "${dest}"
 done
 (cd "${repo}/tools" && GOWORK=off go mod tidy)
-echo "adopt.sh: ${module} is on go-quality ${version}. Next: ./test.sh, then ./quality.sh --rebaseline to start its coverage baseline." >&2
+echo "adopt.sh: ${module} is on go-quality ${version}. Next: ./test.sh, then ./quality.sh --rebaseline to start its coverage baseline, and, once mutation_baseline/packages.txt lists its tested packages, ./mutation.sh --rebaseline to start its mutation baseline." >&2
