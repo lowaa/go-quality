@@ -92,3 +92,16 @@ ran() {
   [[ "${output}" == "goquality.env: GOQUALITY_MODULES names mistyped, which has no go.mod" ]]
   [[ -z "$(ran)" ]]
 }
+
+@test "GOQUALITY_TEST_TIMEOUT is test.sh's go test -timeout, and a -timeout argument wins" {
+  printf 'package widget\n\nimport (\n\t"testing"\n\t"time"\n)\n\nfunc TestSlow(t *testing.T) { time.Sleep(2 * time.Second) }\n' > slow_test.go
+  printf 'GOQUALITY_TEST_TIMEOUT=1s\n' >> goquality.env
+  run bash "${gq}/scripts/test.sh"
+  echo "${output}"
+  [[ "${status}" -ne 0 ]]
+  [[ "${output}" == *"panic: test timed out after 1s"* ]]
+
+  run bash "${gq}/scripts/test.sh" -timeout=60s
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+}

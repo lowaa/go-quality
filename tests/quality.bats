@@ -79,3 +79,45 @@ test_file() { # test_file BODY: widget_test.go's TestF
   [[ "${status}" -eq 2 ]]
   [[ "${output}" == *"GOQUALITY_COVERAGE_EXCLUDE is not a valid extended regexp"* ]]
 }
+
+slow_test() { # slow_test: a test that takes 2 s
+  printf 'package widget\n\nimport (\n\t"testing"\n\t"time"\n)\n\nfunc TestSlow(t *testing.T) { time.Sleep(2 * time.Second) }\n' > "${repo}/slow_test.go"
+}
+
+@test "GOQUALITY_TEST_TIMEOUT is quality.sh's go test -timeout" {
+  slow_test
+  printf 'GOQUALITY_TEST_TIMEOUT=1s\n' > goquality.env
+  run bash "${GQ}/scripts/quality.sh" --rebaseline
+  echo "${output}"
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"panic: test timed out after 1s"* ]]
+
+  rm goquality.env
+  run bash "${GQ}/scripts/quality.sh" --rebaseline
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+}
+
+@test "GOQUALITY_NEW_PACKAGES=fail fails quality.sh on a package with no baseline entry, until a prune" {
+  run bash "${GQ}/scripts/quality.sh" --rebaseline
+  [[ "${status}" -eq 0 ]]
+  mkdir sub
+  printf 'package sub\n\n// G is two.\nfunc G() int { return 2 }\n' > sub/sub.go
+  printf 'package sub\n\nimport "testing"\n\nfunc TestG(t *testing.T) {\n\tif G() != 2 { t.Fatal("G") }\n}\n' > sub/sub_test.go
+
+  run bash "${GQ}/scripts/quality.sh"
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"prune records them: ./sub"* ]]
+
+  printf 'GOQUALITY_NEW_PACKAGES=fail\n' > goquality.env
+  run bash "${GQ}/scripts/quality.sh"
+  echo "${output}"
+  [[ "${status}" -eq 1 ]]
+  [[ "${lines[-1]}" == "quality.sh: coverage regressed in: root" ]]
+
+  run bash "${GQ}/scripts/quality.sh" --prune
+  [[ "${status}" -eq 0 ]]
+  run bash "${GQ}/scripts/quality.sh"
+  [[ "${status}" -eq 0 ]]
+}

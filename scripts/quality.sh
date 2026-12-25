@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Coverage of the repo's Go modules, ratcheted against each module's
 # quality_baseline/coverage.txt: a package or the total may not fall more
-# than 0.1 points below its baseline, and a new package needs 80%.
+# than 0.1 points below its baseline, and a new package needs 80%. Each
+# package's tests get GOQUALITY_TEST_TIMEOUT, if set, as go test -timeout.
 #
 #   ./quality.sh                 check: fails on any regression
 #   ./quality.sh --prune         after an improvement: tighten the baselines
@@ -55,14 +56,14 @@ for mod in "${GO_MODULES[@]}"; do
   fi
   printf -v coverpkg '%s,' "${pkgs[@]}"
   coverpkg="${coverpkg%,}"
-  (cd "${mod}" && go test -race -count=1 -coverpkg="${coverpkg}" -coverprofile="${tmp}/${name}.out" "${pkgs[@]}" > "${tmp}/${name}.log") || {
+  (cd "${mod}" && go test -race -count=1 "${GO_TEST_TIMEOUT[@]}" -coverpkg="${coverpkg}" -coverprofile="${tmp}/${name}.out" "${pkgs[@]}" > "${tmp}/${name}.log") || {
     cat "${tmp}/${name}.log" >&2
     echo "quality.sh: ${name}: the tests failed, so coverage means nothing" >&2
     exit 1
   }
   rc=0
   "${TOOLS_BIN}/ratchet" coverage --module "${mod}" --baseline "${mod}/quality_baseline/coverage.txt" \
-    --mode "${mode}" --profile "${tmp}/${name}.out" || rc=$?
+    --mode "${mode}" --new "${GOQUALITY_NEW_PACKAGES:-warn}" --profile "${tmp}/${name}.out" || rc=$?
   case "${rc}" in
     0) ;;
     1) failed+=("${name}") ;;

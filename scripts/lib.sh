@@ -4,13 +4,13 @@
 # GQ_DIR is this go-quality checkout, usually read-only in the module cache.
 # It builds the pinned tools (go.mod's tool directives) and go-quality's own
 # commands (ratchet, sarif, health) into a cache directory, and sets TOOLS_BIN to it.
-# shellcheck disable=SC2034 # TOOLS_BIN, GO_MODULES and GQ_DIR are for the scripts that source it
+# shellcheck disable=SC2034 # TOOLS_BIN, GO_MODULES, GO_TEST_TIMEOUT and GQ_DIR are for the scripts that source it
 
 GQ_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO="$(pwd)"
 
 # A repo's settings, if it has any: GOQUALITY_MODULES,
-# GOQUALITY_COVERAGE_EXCLUDE, GOQUALITY_DOC_EXEMPT (README.md).
+# GOQUALITY_COVERAGE_EXCLUDE, GOQUALITY_DOC_EXEMPT, ... (README.md).
 if [[ -f "${REPO}/goquality.env" ]]; then
   # shellcheck source=/dev/null # the calling repo's file
   . "${REPO}/goquality.env"
@@ -91,6 +91,24 @@ for _mod in ${GOQUALITY_MODULES:-}; do
   GO_MODULES+=("${REPO}/${_mod}")
 done
 unset _mod
+
+# What the ratchets do with a package that has no baseline entry yet:
+# checked here, as a mistyped value found only after a mutation run's hours
+# would waste them.
+case "${GOQUALITY_NEW_PACKAGES:-warn}" in
+  warn | fail) ;;
+  *)
+    echo "goquality.env: GOQUALITY_NEW_PACKAGES must be warn or fail, got ${GOQUALITY_NEW_PACKAGES}" >&2
+    exit 2
+    ;;
+esac
+
+# The -timeout flag for go test, from GOQUALITY_TEST_TIMEOUT, as an array
+# that is empty when it is unset.
+GO_TEST_TIMEOUT=()
+if [[ -n "${GOQUALITY_TEST_TIMEOUT:-}" ]]; then
+  GO_TEST_TIMEOUT=("-timeout=${GOQUALITY_TEST_TIMEOUT}")
+fi
 
 # A module's name in reports and file names: "root" for the repo's own, else
 # its path with / as _.

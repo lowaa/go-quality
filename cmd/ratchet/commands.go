@@ -45,7 +45,7 @@ func (a *app) coverage(args []string) (int, error) {
 	}
 	return a.execute(&job{
 		common:  &common,
-		rules:   &ratchet.Rules{Tolerance: 0.1, Floor: 80, HasTotal: true, Absent: m.AbsentPolicy},
+		rules:   &ratchet.Rules{Tolerance: 0.1, Floor: 80, HasTotal: true, NewFails: common.newFails(), Absent: m.AbsentPolicy},
 		current: cur,
 		header:  []string{"# Per-package statement coverage (percent), ratcheted by `ratchet coverage`.", "# A score may rise; a fall of more than 0.1 points fails."},
 	})
@@ -83,7 +83,7 @@ func (a *app) mutation(args []string) (int, error) {
 	a.writeSurvivors(res)
 	return a.execute(&job{
 		common:    &common,
-		rules:     &ratchet.Rules{Tolerance: 2.0, Floor: 80, Absent: res.AbsentPolicy(common.module)},
+		rules:     &ratchet.Rules{Tolerance: 2.0, Floor: 80, NewFails: common.newFails(), Absent: res.AbsentPolicy(common.module)},
 		current:   res.Scores(),
 		keepUnrun: true,
 		header:    []string{"# Per-package mutation score (percent), ratcheted by `ratchet mutation`.", "# A score may rise; a fall of more than 2.0 points fails."},
@@ -148,6 +148,9 @@ func (a *app) compare(j *job, base *ratchet.Baseline) (int, error) {
 	res := j.rules.Compare(base.Scores, j.current)
 	res.Write(a.stdout)
 	if res.Regressed {
+		if j.rules.NewFails && len(res.Unbaselined()) > 0 {
+			_, _ = fmt.Fprintln(a.stdout, "FAIL: --new fail: a package with no baseline entry needs a prune first")
+		}
 		_, _ = fmt.Fprintln(a.stdout, "FAIL: regression")
 		return exitRegression, nil
 	}

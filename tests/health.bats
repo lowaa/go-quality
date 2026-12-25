@@ -214,6 +214,11 @@ q() {
   grep -qF '`pkg/dup/left.go:' "${md}"
 }
 
+@test "the summary names a package with coverage and no mutation score" {
+  md="${BATS_FILE_TMPDIR}/report/health.md"
+  sed -n '/^## Not mutation-tested$/,/^## /p' "${md}" | grep -qF -- '- `./pkg/hot`: coverage 40.0%'
+}
+
 @test "a baseline changed since its last commit is dated uncommitted" {
   cp -r "${FIXTURE}" "${BATS_TEST_TMPDIR}/repo"
   cd "${BATS_TEST_TMPDIR}/repo"

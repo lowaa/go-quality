@@ -264,3 +264,52 @@ func TestMutationUndecidedBaselinePackage(t *testing.T) {
 	assert.NotRegexp(t, `\./kept\s`, out)
 	assert.Equal(t, ". 100.0\n./b 100.0\n./kept 90.0\n", e.read(t))
 }
+
+func TestCoverageNewPackageNamedAndOptInFails(t *testing.T) {
+	e := newEnv(t)
+	e.write(t, "baseline.txt", ". 100.0\ntotal 100.0\n")
+	prof := e.profile(t, 1, 1)
+
+	code, out, _ := e.cov("check", prof)
+	assert.Equal(t, 0, code, "new is a warning by default")
+	assert.Regexp(t, `\./b\s+-\s+100\.0\s+NEW\n`, out)
+	assert.Contains(t, out, "prune records them: ./b\n")
+	assert.NotContains(t, out, "FAIL")
+
+	code, out, _ = e.exec("coverage", "--module", e.dir, "--baseline", e.baseline, "--mode", "check", "--new", "fail", "--profile", prof)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, out, "prune records them: ./b\n")
+	assert.Contains(t, out, "FAIL: --new fail")
+
+	code, _, _ = e.exec("coverage", "--module", e.dir, "--baseline", e.baseline, "--mode", "prune", "--new", "fail", "--profile", prof)
+	require.Equal(t, 0, code, "a prune is how a new package gets its entry")
+	assert.Equal(t, ". 100.0\n./b 100.0\ntotal 100.0\n", e.read(t))
+
+	code, out, _ = e.exec("coverage", "--module", e.dir, "--baseline", e.baseline, "--mode", "check", "--new", "fail", "--profile", prof)
+	assert.Equal(t, 0, code)
+	assert.NotContains(t, out, "No baseline entry")
+}
+
+func TestMutationNewPackageNamedAndOptInFails(t *testing.T) {
+	e := newEnv(t)
+	e.write(t, "baseline.txt", "./b 50.0\n")
+	rootRep := e.report(t, "root.json", mut("KILLED", 1))
+	bRep := e.report(t, "b.json", mut("KILLED", 1), mut("LIVED", 5))
+
+	code, out, _ := e.mutate("check", ".="+rootRep, "./b="+bRep)
+	assert.Equal(t, 0, code)
+	assert.Contains(t, out, "prune records them: .\n")
+
+	args := []string{"mutation", "--module", e.dir, "--baseline", e.baseline, "--mode", "check", "--new", "fail", "--report", ".=" + rootRep, "--report", "./b=" + bRep}
+	code, out, _ = e.exec(args...)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, out, "FAIL: --new fail")
+}
+
+func TestNewPolicyValidated(t *testing.T) {
+	e := newEnv(t)
+	e.write(t, "baseline.txt", ". 100.0\n")
+	code, _, errOut := e.exec("coverage", "--module", e.dir, "--baseline", e.baseline, "--mode", "check", "--new", "yes", "--profile", e.profile(t, 1, 1))
+	assert.Equal(t, 2, code)
+	assert.Contains(t, errOut, `--new must be warn or fail, got "yes"`)
+}

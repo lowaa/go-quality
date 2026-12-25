@@ -6,12 +6,13 @@
 # test process that leaves gremlins' process group still can. With
 # STUB_READY, a fifo, it says so there and waits instead; STUB_EXIT is its
 # exit status. It records its arguments, its GOFLAGS and the command line of
-# its parent (the timeout that runs it); with STUB_NO_REPORT it writes no
-# report.
+# its parent (the timeout that runs it), and adds the directory it runs in
+# to cwds; with STUB_NO_REPORT it writes no report.
 set -euo pipefail
 
 printf '%s\n' "$@" > "${STUB_STATE}/args"
 printf '%s\n' "${GOFLAGS:-}" > "${STUB_STATE}/goflags"
+pwd >> "${STUB_STATE}/cwds"
 tr '\0' '\n' < "/proc/${PPID}/cmdline" > "${STUB_STATE}/parent"
 report=
 while (($# > 0)); do

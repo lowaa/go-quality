@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
-# scripts/mutation.sh: which packages it accepts, how it runs gremlins, and
-# its hold on what it starts, with a stub gremlins that leaves a fake test
+# scripts/mutation.sh: which modules and packages it covers and names, how
+# it runs gremlins, and its hold on what it starts, with a stub ratchet that
+# records its arguments, and a stub gremlins that leaves a fake test
 # binary behind, as gremlins v0.6.0 did when a mutant's tests timed out, and
 # as a test that leaves gremlins' process group still can: the test binary,
 # which ignores SIGTERM here, is orphaned. The run is under a caller's
@@ -11,18 +12,34 @@ setup() {
   export GOQUALITY_TOOLS_DIR="${BATS_TEST_TMPDIR}/tools"
   mkdir -p "${GOQUALITY_TOOLS_DIR}"
   touch "${GOQUALITY_TOOLS_DIR}/.built"
-  printf '#!/usr/bin/env bash\n' > "${GOQUALITY_TOOLS_DIR}/ratchet"
+  # The stub ratchet exits 1 for the module RATCHET_REGRESSED names.
+  printf '%s\n' '#!/usr/bin/env bash' \
+    'printf "%s\n" "$*" >> "${STUB_STATE}/ratchet"' \
+    '[[ -z "${RATCHET_REGRESSED:-}" || " $* " != *" --module ${RATCHET_REGRESSED} "* ]]' \
+    > "${GOQUALITY_TOOLS_DIR}/ratchet"
   cp "${BATS_TEST_DIRNAME}/testdata/gremlins-orphans" "${GOQUALITY_TOOLS_DIR}/gremlins"
   chmod +x "${GOQUALITY_TOOLS_DIR}/ratchet" "${GOQUALITY_TOOLS_DIR}/gremlins"
 
   repo="${BATS_TEST_TMPDIR}/repo"
-  mkdir -p "${repo}/pkg" "${repo}/mutation_baseline"
+  module "${repo}" example.com/root
+  tested_pkg "${repo}/pkg"
   echo ./pkg > "${repo}/mutation_baseline/packages.txt"
   cd "${repo}"
 
   lock="${BATS_TEST_TMPDIR}/gates.lock"
   export STUB_STATE="${BATS_TEST_TMPDIR}/stub"
   mkdir -p "${STUB_STATE}"
+}
+
+module() { # module DIR PATH: a Go module at DIR with an empty mutation_baseline/
+  mkdir -p "$1/mutation_baseline"
+  printf 'module %s\n\ngo 1.21\n' "$2" > "$1/go.mod"
+}
+
+tested_pkg() { # tested_pkg DIR: a package with a test
+  mkdir -p "$1"
+  printf 'package p\n\nfunc F() int { return 1 }\n' > "$1/p.go"
+  printf 'package p\n\nimport "testing"\n\nfunc TestF(t *testing.T) { _ = F() }\n' > "$1/p_test.go"
 }
 
 teardown() {
@@ -130,7 +147,7 @@ assert_no_orphans() {
   for pkg in ./... ./pkg/... ./missing; do
     run bash "${GQ}/scripts/mutation.sh" "--packages=${pkg}"
     [[ "${status}" -eq 2 ]]
-    [[ "${output}" == "mutation.sh: ${pkg} is not a package directory" ]]
+    [[ "${output}" == "mutation.sh: root: ${pkg} is not a package directory" ]]
   done
   # Nor from packages.txt.
   echo ./missing > mutation_baseline/packages.txt
@@ -150,7 +167,7 @@ assert_no_orphans() {
   export STUB_NO_REPORT=1
   run bash "${GQ}/scripts/mutation.sh"
   [[ "${status}" -eq 2 ]]
-  [[ "${output}" == *"mutation.sh: gremlins wrote no report for ./pkg"* ]]
+  [[ "${output}" == *"mutation.sh: root: gremlins wrote no report for ./pkg"* ]]
   assert_no_orphans
 }
 
@@ -164,4 +181,160 @@ assert_no_orphans() {
   run bash "${GQ}/scripts/mutation.sh"
   [[ "${status}" -eq 0 ]]
   [[ "$(head -2 "${STUB_STATE}/parent")" == $'timeout\n7' ]]
+}
+
+@test "mutation.sh exits 2 when packages.txt lists nothing, but score.txt has entries" {
+  printf '# scores\n./pkg 90.0\n' > mutation_baseline/score.txt
+  for list in empty missing; do
+    if [[ "${list}" == empty ]]; then
+      printf '# nothing\n\n' > mutation_baseline/packages.txt
+    else
+      rm mutation_baseline/packages.txt
+    fi
+    run bash "${GQ}/scripts/mutation.sh"
+    echo "${output}"
+    [[ "${status}" -eq 2 ]]
+    [[ "${output}" == "mutation.sh: root: mutation_baseline/score.txt has entries, but mutation_baseline/packages.txt lists no package to mutate" ]]
+    [[ ! -e "${STUB_STATE}/args" ]]
+  done
+}
+
+@test "mutation.sh passes a module that has neither a package list nor scores" {
+  rm -r mutation_baseline
+  run bash "${GQ}/scripts/mutation.sh"
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == "mutation.sh: root: no packages to mutate yet (mutation_baseline/packages.txt)" ]]
+  [[ ! -e "${STUB_STATE}/args" ]]
+}
+
+@test "mutation.sh names the tested packages packages.txt leaves out" {
+  tested_pkg "${repo}/other"
+  tested_pkg "${repo}/deep/er"
+  # No tests, so nothing to mutate against.
+  mkdir -p "${repo}/untested"
+  printf 'package u\n' > "${repo}/untested/u.go"
+  run bash "${GQ}/scripts/mutation.sh"
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[-1]}" == "mutation.sh: root: packages with tests that mutation_baseline/packages.txt leaves out, so nothing measures them: ./deep/er ./other" ]]
+
+  # All listed, however written: nothing to name.
+  printf './pkg/\nother\n./deep/er\n' > mutation_baseline/packages.txt
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"leaves out"* ]]
+
+  # --packages picks a subset on purpose.
+  echo ./pkg > mutation_baseline/packages.txt
+  run bash "${GQ}/scripts/mutation.sh" --packages=./pkg
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" != *"leaves out"* ]]
+}
+
+@test "mutation.sh ratchets each GOQUALITY_MODULES module against its own baseline" {
+  module "${repo}/nested" example.com/nested
+  tested_pkg "${repo}/nested/inner"
+  echo ./inner > nested/mutation_baseline/packages.txt
+  # One with neither file is skipped.
+  module "${repo}/fresh" example.com/fresh
+  echo 'GOQUALITY_MODULES="nested fresh"' > goquality.env
+  export MUTATION_REPORT_DIR="${BATS_TEST_TMPDIR}/reports"
+  run bash "${GQ}/scripts/mutation.sh"
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"mutation.sh: fresh: no packages to mutate yet"* ]]
+  [[ -f "${MUTATION_REPORT_DIR}/root/1-__pkg.json" ]]
+  [[ -f "${MUTATION_REPORT_DIR}/nested/1-__inner.json" ]]
+  [[ ! -e "${MUTATION_REPORT_DIR}/fresh" ]]
+  mapfile -t calls < "${STUB_STATE}/ratchet"
+  [[ "${#calls[@]}" -eq 2 ]]
+  [[ "${calls[0]}" == "mutation --module ${repo} --baseline ${repo}/mutation_baseline/score.txt --mode check --new warn --report ./pkg=${MUTATION_REPORT_DIR}/root/1-__pkg.json" ]]
+  [[ "${calls[1]}" == "mutation --module ${repo}/nested --baseline ${repo}/nested/mutation_baseline/score.txt --mode check --new warn --report ./inner=${MUTATION_REPORT_DIR}/nested/1-__inner.json" ]]
+  # gremlins ran in each module, as it reads the go.mod where it runs.
+  [[ "$(cat "${STUB_STATE}/cwds")" == "${repo}"$'\n'"${repo}/nested" ]]
+}
+
+@test "mutation.sh --packages sends each package to the innermost module holding it" {
+  module "${repo}/nested" example.com/nested
+  tested_pkg "${repo}/nested/inner"
+  module "${repo}/nested/deeper" example.com/deeper
+  tested_pkg "${repo}/nested/deeper/x"
+  echo 'GOQUALITY_MODULES="nested nested/deeper"' > goquality.env
+  run bash "${GQ}/scripts/mutation.sh" --packages=./nested/inner,./nested/deeper/x,./nested/deeper
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  mapfile -t calls < "${STUB_STATE}/ratchet"
+  [[ "${#calls[@]}" -eq 2 ]]
+  [[ "${calls[0]}" == "mutation --module ${repo}/nested "*" --report ./inner="* ]]
+  [[ "${calls[1]}" == "mutation --module ${repo}/nested/deeper "*" --report ./x="*" --report .="* ]]
+
+  run bash "${GQ}/scripts/mutation.sh" --packages=./nested/missing
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "mutation.sh: nested: ./missing is not a package directory" ]]
+}
+
+@test "mutation.sh checks every module, and exits 1 naming each that regressed" {
+  module "${repo}/nested" example.com/nested
+  tested_pkg "${repo}/nested/inner"
+  echo ./inner > nested/mutation_baseline/packages.txt
+  echo 'GOQUALITY_MODULES=nested' > goquality.env
+  export RATCHET_REGRESSED="${repo}"
+  run bash "${GQ}/scripts/mutation.sh"
+  echo "${output}"
+  [[ "${status}" -eq 1 ]]
+  [[ "$(wc -l < "${STUB_STATE}/ratchet")" -eq 2 ]]
+  [[ "${lines[-1]}" == "mutation.sh: mutation scores regressed in: root" ]]
+}
+
+@test "mutation.sh checks every module's list before it runs gremlins" {
+  module "${repo}/nested" example.com/nested
+  echo ./missing > nested/mutation_baseline/packages.txt
+  echo 'GOQUALITY_MODULES=nested' > goquality.env
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "mutation.sh: nested: ./missing is not a package directory" ]]
+  [[ ! -e "${STUB_STATE}/args" ]]
+}
+
+@test "GOQUALITY_NEW_PACKAGES reaches the ratchet, and a value it doesn't know is refused before any run" {
+  echo 'GOQUALITY_NEW_PACKAGES=fail' > goquality.env
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${STUB_STATE}/ratchet")" == *" --mode check --new fail "* ]]
+
+  echo 'GOQUALITY_NEW_PACKAGES=yes' > goquality.env
+  rm "${STUB_STATE}/args"
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "goquality.env: GOQUALITY_NEW_PACKAGES must be warn or fail, got yes" ]]
+  [[ ! -e "${STUB_STATE}/args" ]]
+}
+
+@test "a relative MUTATION_REPORT_DIR holds every module's reports" {
+  module "${repo}/nested" example.com/nested
+  tested_pkg "${repo}/nested/inner"
+  echo ./inner > nested/mutation_baseline/packages.txt
+  echo 'GOQUALITY_MODULES=nested' > goquality.env
+  export MUTATION_REPORT_DIR=reports
+  run bash "${GQ}/scripts/mutation.sh"
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ -f "${repo}/reports/root/1-__pkg.json" ]]
+  [[ -f "${repo}/reports/nested/1-__inner.json" ]]
+}
+
+@test "under GOQUALITY_GOWORK, each module names only its own packages left out" {
+  tested_pkg "${repo}/other"
+  module "${repo}/nested" example.com/nested
+  tested_pkg "${repo}/nested/inner"
+  tested_pkg "${repo}/nested/more"
+  echo ./inner > nested/mutation_baseline/packages.txt
+  printf 'go 1.21\n\nuse (\n\t.\n\t./nested\n)\n' > go.work
+  printf 'GOQUALITY_MODULES=nested\nGOQUALITY_GOWORK=go.work\n' > goquality.env
+  run bash "${GQ}/scripts/mutation.sh"
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"mutation.sh: root: packages with tests that mutation_baseline/packages.txt leaves out, so nothing measures them: ./other"$'\n'* ]]
+  [[ "${lines[-1]}" == "mutation.sh: nested: packages with tests that mutation_baseline/packages.txt leaves out, so nothing measures them: ./more" ]]
 }
