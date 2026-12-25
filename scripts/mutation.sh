@@ -182,6 +182,8 @@ if [[ -z "${out}" ]]; then
   out="$(mktemp -d)"
 fi
 mkdir -p "${out}"
+# gremlins runs in each module's directory, so its -o must not be relative.
+out="$(realpath "${out}")"
 
 # Allow for a busy machine. A timeout counts as caught, so a short
 # deadline can inflate the score by timing out survivors.
@@ -206,10 +208,13 @@ unlisted() {
     listed["$(pkg_dir "${dir}")"]=1
   done
   # Import paths, not directories, which a symlink in the path would make
-  # differ from ${mod}. Explicit returns: a command substitution's subshell
-  # runs without set -e.
-  path="$(cd "${mod}" && go list -m)" || return 1
-  tested="$(cd "${mod}" && go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...)" || return 1
+  # differ from ${mod}. GOWORK=off: in a workspace, go list -m names every
+  # module in it, and ./... reaches into the nested ones. -e: without the
+  # workspace an import may not resolve, which doesn't change which files
+  # are tests. Explicit returns: a command substitution's subshell runs
+  # without set -e.
+  path="$(cd "${mod}" && GOWORK=off go list -m)" || return 1
+  tested="$(cd "${mod}" && GOWORK=off go list -e -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...)" || return 1
   while read -r dir; do
     [[ -n "${dir}" ]] || continue
     rel="${dir#"${path}"}"

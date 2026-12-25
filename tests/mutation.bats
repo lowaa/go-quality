@@ -310,3 +310,31 @@ assert_no_orphans() {
   [[ "${output}" == "goquality.env: GOQUALITY_NEW_PACKAGES must be warn or fail, got yes" ]]
   [[ ! -e "${STUB_STATE}/args" ]]
 }
+
+@test "a relative MUTATION_REPORT_DIR holds every module's reports" {
+  module "${repo}/nested" example.com/nested
+  tested_pkg "${repo}/nested/inner"
+  echo ./inner > nested/mutation_baseline/packages.txt
+  echo 'GOQUALITY_MODULES=nested' > goquality.env
+  export MUTATION_REPORT_DIR=reports
+  run bash "${GQ}/scripts/mutation.sh"
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ -f "${repo}/reports/root/1-__pkg.json" ]]
+  [[ -f "${repo}/reports/nested/1-__inner.json" ]]
+}
+
+@test "under GOQUALITY_GOWORK, each module names only its own packages left out" {
+  tested_pkg "${repo}/other"
+  module "${repo}/nested" example.com/nested
+  tested_pkg "${repo}/nested/inner"
+  tested_pkg "${repo}/nested/more"
+  echo ./inner > nested/mutation_baseline/packages.txt
+  printf 'go 1.21\n\nuse (\n\t.\n\t./nested\n)\n' > go.work
+  printf 'GOQUALITY_MODULES=nested\nGOQUALITY_GOWORK=go.work\n' > goquality.env
+  run bash "${GQ}/scripts/mutation.sh"
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"mutation.sh: root: packages with tests that mutation_baseline/packages.txt leaves out, so nothing measures them: ./other"$'\n'* ]]
+  [[ "${lines[-1]}" == "mutation.sh: nested: packages with tests that mutation_baseline/packages.txt leaves out, so nothing measures them: ./more" ]]
+}
