@@ -1,4 +1,5 @@
-// Package sarif normalises SARIF logs so GitHub code scanning accepts them.
+// Package sarif normalises SARIF logs so GitHub code scanning accepts them, and
+// reads the findings out of a scan's reports.
 package sarif
 
 import (

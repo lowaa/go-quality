@@ -5,7 +5,7 @@
 ```sh
 ./test.sh       # lint, then go vet and go test -race
 ./quality.sh    # the coverage ratchet
-./scan.sh       # govulncheck and gitleaks, SARIF to security-reports/ (report-only)
+./scan.sh       # govulncheck and gitleaks, SARIF to security-reports/ (report-only by default)
 ```
 
 CI runs the same scripts. `./mutation.sh` is slow, so CI runs it weekly on `main`, never for a pull request. That run reports a fallen score on its own, and it is fixed in its own change. Run it by hand only for work on mutation testing itself. `./health.sh` writes a report-only health report (hotspots, dead code, duplicates, weakly tested code) to `health-report/`, for audits. The scripts need bash, GNU coreutils, util-linux, procps and Docker (shellcheck runs from its image).
