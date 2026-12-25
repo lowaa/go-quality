@@ -199,17 +199,20 @@ mutators=(--arithmetic-base=true --conditionals-boundary=true
 # unlisted MODULE LISTED...: the module's packages with tests that LISTED
 # leaves out, so whoever reads the run sees what it never measured.
 unlisted() {
-  local mod="$1" dir rel tested
+  local mod="$1" dir path rel tested
   shift
   local -A listed=()
   for dir in "$@"; do
     listed["$(pkg_dir "${dir}")"]=1
   done
-  # Explicit: a command substitution's subshell runs without set -e.
-  tested="$(cd "${mod}" && go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}' ./...)" || return 1
+  # Import paths, not directories, which a symlink in the path would make
+  # differ from ${mod}. Explicit returns: a command substitution's subshell
+  # runs without set -e.
+  path="$(cd "${mod}" && go list -m)" || return 1
+  tested="$(cd "${mod}" && go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./...)" || return 1
   while read -r dir; do
     [[ -n "${dir}" ]] || continue
-    rel="${dir#"${mod}"}"
+    rel="${dir#"${path}"}"
     rel="$(pkg_dir "${rel#/}")"
     [[ -n "${listed["${rel}"]:-}" ]] || echo "${rel}"
   done <<< "${tested}"
