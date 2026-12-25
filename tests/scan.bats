@@ -160,3 +160,99 @@ commit() { # commit: a commit in the scratch module's repo, its sha printed
   [[ "$(head -1 "${gitleaks_args}")" == dir ]]
   [[ -s "${report}" ]]
 }
+
+# The tests below run scan.sh itself on the scratch module, with its settings
+# in goquality.env, as a repo does.
+scan_repo() { # scan_repo [GOQUALITY_ENV_LINE]
+  printf '%s\n' "${1:-}" > "${mod}/goquality.env"
+  SCAN_REPORT_DIR="${SCAN_REPORT_DIR}" run bash "${GQ}/scripts/scan.sh"
+  echo "${output}"
+}
+
+# gitleaks_writes: a stub gitleaks that writes FILE as its report.
+gitleaks_writes() { # gitleaks_writes FILE [EXIT_CODE]
+  cat > "${TOOLS_BIN}/gitleaks" << STUB
+#!/usr/bin/env bash
+while [[ "\$1" != --report-path ]]; do shift; done
+cat "$1" > "\$2"
+exit ${2:-0}
+STUB
+  chmod +x "${TOOLS_BIN}/gitleaks"
+}
+
+# reports_without_results: ${clean}, the recorded report with no results.
+reports_without_results() {
+  clean="${BATS_TEST_TMPDIR}/clean.sarif"
+  jq '.runs[].results = []' "${recorded}" > "${clean}"
+}
+
+@test "scan.sh passes with findings, and leaves other reports alone, by default" {
+  reports_without_results
+  govulncheck_writes "${recorded}"
+  gitleaks_writes "${clean}"
+  cp "${recorded}" "${SCAN_REPORT_DIR}/earlier.sarif"
+
+  for setting in "" GOQUALITY_SCAN_FAIL_ON_FINDINGS= GOQUALITY_SCAN_FAIL_ON_FINDINGS=0; do
+    scan_repo "${setting}"
+    [[ "${status}" -eq 0 ]]
+    [[ "${output}" != *GO-2026-7038* ]]
+    [[ -s "${report}" ]]
+    [[ -e "${SCAN_REPORT_DIR}/earlier.sarif" ]]
+  done
+}
+
+@test "scan.sh fails on a govulncheck finding with GOQUALITY_SCAN_FAIL_ON_FINDINGS=1" {
+  reports_without_results
+  govulncheck_writes "${recorded}"
+  gitleaks_writes "${clean}"
+
+  scan_repo GOQUALITY_SCAN_FAIL_ON_FINDINGS=1
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"govulncheck-root.sarif: govulncheck GO-2026-7038 [error] go.mod:1: Your code calls vulnerable functions"* ]]
+  # CI uploads them after the failure.
+  [[ -s "${report}" && -s "${SCAN_REPORT_DIR}/gitleaks.sarif" ]]
+}
+
+@test "scan.sh fails on a gitleaks finding with GOQUALITY_SCAN_FAIL_ON_FINDINGS=1" {
+  reports_without_results
+  govulncheck_writes "${clean}"
+  gitleaks_writes "${recorded}"
+
+  scan_repo GOQUALITY_SCAN_FAIL_ON_FINDINGS=1
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"gitleaks.sarif: "*"GO-2026-7038"* ]]
+}
+
+@test "scan.sh passes reports with no results, whatever an earlier run left, with GOQUALITY_SCAN_FAIL_ON_FINDINGS=1" {
+  reports_without_results
+  govulncheck_writes "${clean}"
+  gitleaks_writes "${clean}"
+  cp "${recorded}" "${SCAN_REPORT_DIR}/govulncheck-gone.sarif"
+
+  scan_repo GOQUALITY_SCAN_FAIL_ON_FINDINGS=1
+  [[ "${status}" -eq 0 ]]
+  [[ "${output}" == *"sarif: no findings in ${SCAN_REPORT_DIR}"* ]]
+  [[ ! -e "${SCAN_REPORT_DIR}/govulncheck-gone.sarif" ]]
+}
+
+@test "scan.sh refuses a GOQUALITY_SCAN_FAIL_ON_FINDINGS it doesn't know, before scanning" {
+  reports_without_results
+  govulncheck_writes "${clean}"
+  gitleaks_writes "${clean}"
+
+  scan_repo GOQUALITY_SCAN_FAIL_ON_FINDINGS=true
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "scan.sh: GOQUALITY_SCAN_FAIL_ON_FINDINGS is true, not 0 or 1" ]]
+  [[ ! -e "${report}" ]]
+}
+
+@test "scan.sh fails, and leaves no gitleaks report, when gitleaks breaks part way" {
+  reports_without_results
+  govulncheck_writes "${clean}"
+  gitleaks_writes "${clean}" 1
+
+  scan_repo
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == *"scan.sh: gitleaks failed"* ]]
+  [[ ! -e "${SCAN_REPORT_DIR}/gitleaks.sarif" ]]
+}

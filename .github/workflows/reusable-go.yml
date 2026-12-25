@@ -102,7 +102,8 @@ jobs:
       - run: ./quality.sh
 
   # govulncheck and gitleaks, uploaded to code scanning. Report-only: a
-  # finding shows as an alert, it doesn't fail the run.
+  # finding shows as an alert, it doesn't fail the run, unless the repo sets
+  # GOQUALITY_SCAN_FAIL_ON_FINDINGS.
   scan:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -119,7 +120,8 @@ jobs:
       - *keys
       - *go-restore
       - *tools-restore
-      - run: ./scan.sh
+      - id: scan
+        run: ./scan.sh
         env:
           SCAN_REPORT_DIR: ${{ runner.temp }}/security-reports
           # A pull request's base, or the commit a push to main moved from,
@@ -127,13 +129,20 @@ jobs:
           SCAN_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
       # One upload per report, as code scanning needs a category for each.
       # Only the root module's govulncheck report is uploaded; a repo with
-      # nested modules (GOQUALITY_MODULES) gets theirs in the job's output.
-      - if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      # nested modules (GOQUALITY_MODULES) doesn't see theirs here, unless
+      # GOQUALITY_SCAN_FAIL_ON_FINDINGS prints their findings in the job's
+      # output. The uploads run after a failed scan too, so that a finding
+      # which fails it still shows as an alert.
+      - if: >-
+          !cancelled() && steps.scan.outcome != 'skipped' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: ${{ runner.temp }}/security-reports/govulncheck-root.sarif
           category: govulncheck
-      - if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      - if: >-
+          !cancelled() && steps.scan.outcome != 'skipped' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: ${{ runner.temp }}/security-reports/gitleaks.sarif

@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func exec(args []string, stdin string) (int, string, string) {
@@ -38,9 +41,51 @@ func TestDedupeFailsOnInvalidInput(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"dedup"}, {"dedupe", "extra"}} {
+	for _, args := range [][]string{nil, {"dedup"}, {"dedupe", "extra"}, {"check"}, {"check", "a", "b"}, {"chek", "a"}} {
 		code, _, errs := exec(args, "")
 		assert.Equal(t, 2, code, args)
-		assert.Contains(t, errs, "usage: sarif dedupe", args)
+		assert.Contains(t, errs, "usage:\n  sarif dedupe", args)
+	}
+}
+
+func reportDir(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "scan.sarif"), []byte(body), 0o600))
+	return dir
+}
+
+func TestCheckFailsOnAFindingAndPrintsIt(t *testing.T) {
+	dir := reportDir(t, `{"runs":[{"tool":{"driver":{"name":"scanner"}},"results":[
+		{"ruleId":"A","level":"error","message":{"text":"bad"}},{"ruleId":"B","message":{"text":"worse"}}]}]}`)
+
+	code, out, errs := exec([]string{"check", dir}, "")
+
+	assert.Equal(t, 1, code)
+	assert.Equal(t, "scan.sarif: scanner A [error] -: bad\nscan.sarif: scanner B [-] -: worse\n", out)
+	assert.Equal(t, "sarif: 2 finding(s) in "+dir+"\n", errs)
+}
+
+func TestCheckPassesACleanReport(t *testing.T) {
+	dir := reportDir(t, `{"runs":[{"results":[]}]}`)
+
+	code, out, errs := exec([]string{"check", dir}, "")
+
+	assert.Equal(t, 0, code)
+	assert.Empty(t, out)
+	assert.Equal(t, "sarif: no findings in "+dir+"\n", errs)
+}
+
+func TestCheckRefusesADirectoryWithoutReports(t *testing.T) {
+	for name, dir := range map[string]string{
+		"empty":   t.TempDir(),
+		"missing": filepath.Join(t.TempDir(), "absent"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, out, errs := exec([]string{"check", dir}, "")
+			assert.Equal(t, 2, code)
+			assert.Empty(t, out)
+			assert.Equal(t, "sarif: checking "+dir+": no SARIF reports\n", errs)
+		})
 	}
 }

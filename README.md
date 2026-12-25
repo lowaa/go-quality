@@ -48,6 +48,7 @@ Sourced by the scripts, if the repo has one:
 | `GOQUALITY_MODULES` | none | Nested modules to check too, space separated, relative to the root. Each needs a `go.mod`. Mutation testing and the uploaded govulncheck report cover only the root module. |
 | `GOQUALITY_COVERAGE_EXCLUDE` | none | Extended regexp of import paths left out of coverage, e.g. `/prototypes(/\|$)`. |
 | `GOQUALITY_TEST_EXTRA` | none | A script, relative to the root, that `test.sh` runs after the Go tests: a repo's other tests, such as an e2e suite. It runs in full even when `test.sh` is given `go test` arguments such as `-run`. |
+| `GOQUALITY_SCAN_FAIL_ON_FINDINGS` | 0 | `1` makes `scan.sh` fail on any finding ("Security scans"). |
 | `GOQUALITY_HEALTH_COMMANDS` | none | The repo's own health collectors, space separated scripts relative to the root ("Health report"). |
 | `GOQUALITY_HEALTH_WINDOW_DAYS` | 90 | The health report's churn window. |
 | `GOQUALITY_HEALTH_DUPL_THRESHOLD` | 75 | dupl's smallest clone, in syntax nodes (about 15 lines of Go). |
@@ -128,7 +129,11 @@ gremlins (v0.9.2, Apache-2.0) changes the code one way at a time (`<` to `<=`, `
 
 ## Security scans: `scan.sh`
 
-`scan.sh` is report-only: a finding never fails it; only a scanner that breaks does. In CI the SARIF is uploaded to GitHub code scanning, beside CodeQL's.
+`scan.sh` is report-only by default: a finding doesn't fail it; only a scanner that breaks does. In CI the SARIF is uploaded to GitHub code scanning, beside CodeQL's. Only the root module's govulncheck report is uploaded, not those of `GOQUALITY_MODULES`.
+
+**To fail on findings,** for a repo without code scanning, or one that wants a gate, set `GOQUALITY_SCAN_FAIL_ON_FINDINGS=1` in `goquality.env`. `scan.sh` then deletes the `*.sarif` files an earlier run left in the report directory, scans, and ends with `sarif check` (`cmd/sarif`). That prints each finding of every report, nested modules' included, and exits 1 if there are any, or 2 if a report can't be read. CI still uploads the reports. Any result counts, whatever its level: govulncheck also lists, as warnings and notes, vulnerabilities in dependencies whose vulnerable code the repo doesn't call.
+
+A repo that adds reports of its own to the directory after `scan.sh` can check them all the same way: `GOWORK=off go -C tools run github.com/lowaa/go-quality/cmd/sarif check <absolute path of the directory>`.
 
 govulncheck can list one call stack more than once in a finding, and code scanning rejects a SARIF file with a repeated stack. `scan.sh` drops the repeats (`cmd/sarif`) before it writes the report, so a local run writes what CI uploads.
 
