@@ -16,5 +16,7 @@ permissions:
 jobs:
   mutation:
     uses: lowaa/go-quality/.github/workflows/reusable-mutation.yml@GOQUALITY_SHA # GOQUALITY_VERSION
+    # To have a failing weekly run open an issue, add `report-issue: true` to
+    # `with`, and give this job `permissions: { contents: read, issues: write }`.
     with:
       packages: ${{ inputs.packages }}

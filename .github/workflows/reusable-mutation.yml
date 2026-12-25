@@ -22,13 +22,17 @@ on:
         description: As reusable-go.yml's, so the tools cache it saves is the one restored here.
         type: string
         default: tools/go.sum
+      report-issue:
+        description: Keep one issue open while the run on the default branch fails. The calling job must grant issues write.
+        type: boolean
+        default: false
 
-permissions:
-  contents: read
-
+# No permissions for the whole workflow: the report job's comment says why.
 jobs:
   mutation:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
       # Passed through the environment, not interpolated into the script.
@@ -80,3 +84,34 @@ jobs:
           path: ${{ runner.temp }}/mutation-reports
           if-no-files-found: warn
           retention-days: 90
+
+  # Opens one issue when the run fails, comments while it keeps failing, and
+  # closes it when a run passes. Its own job, so that only it can write
+  # issues, and so that it also sees a mutation job that hit its time limit.
+  #
+  # It has no permissions block, and so gets what the caller grants: asking
+  # for issues: write here would stop every caller that doesn't grant it from
+  # starting, whether or not it sets report-issue.
+  report:
+    needs: mutation
+    # Only a full run on the default branch says whether the weekly run is
+    # healthy. A schedule always runs there.
+    if: >-
+      !cancelled() && inputs.report-issue && inputs.packages == '' &&
+      (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # This workflow's own repo and commit, not the caller's, so the script
+      # is always the one this file was written with.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - run: bash scripts/mutation_issue.sh "${RESULT}"
+        env:
+          RESULT: ${{ needs.mutation.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
