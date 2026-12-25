@@ -5,10 +5,14 @@
 # as gremlins v0.6.0 did when it killed `go` on a mutant's timeout, and as a
 # test process that leaves gremlins' process group still can. With
 # STUB_READY, a fifo, it says so there and waits instead; STUB_EXIT is its
-# exit status.
+# exit status. It records its arguments, its GOFLAGS and the command line of
+# its parent (the timeout that runs it); with STUB_NO_REPORT it writes no
+# report.
 set -euo pipefail
 
 printf '%s\n' "$@" > "${STUB_STATE}/args"
+printf '%s\n' "${GOFLAGS:-}" > "${STUB_STATE}/goflags"
+tr '\0' '\n' < "/proc/${PPID}/cmdline" > "${STUB_STATE}/parent"
 report=
 while (($# > 0)); do
   if [[ "$1" == -o ]]; then
@@ -22,7 +26,7 @@ done
 ls -l /proc/self/fd/ > "${STUB_STATE}/fds"
 bash -c 'trap "" HUP INT TERM; exec sleep infinity' &
 echo $! > "${STUB_STATE}/$$.pid"
-echo '{}' > "${report}"
+[[ -n "${STUB_NO_REPORT:-}" ]] || echo '{}' > "${report}"
 
 if [[ -n "${STUB_READY:-}" ]]; then
   echo ready > "${STUB_READY}"
