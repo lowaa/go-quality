@@ -50,6 +50,13 @@ adopt() { # adopt VERSION
   grep -qF "tidy in ${repo}/tools" "${BATS_TEST_TMPDIR}/tidy.log"
 }
 
+@test "an adoption ends by naming the commands that start both baselines" {
+  adopt v0.9.0
+  [[ "${status}" -eq 0 ]]
+  [[ "${lines[-1]}" == *"./quality.sh --rebaseline"* ]]
+  [[ "${lines[-1]}" == *"./mutation.sh --rebaseline"* ]]
+}
+
 @test "a later adoption moves a workflow's pin and keeps what the repo set in it" {
   adopt v0.9.0
   # A repo whose tests start containers needs a longer mutation job.
