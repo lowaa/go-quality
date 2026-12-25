@@ -1,9 +1,10 @@
 #!/usr/bin/env bats
-# scripts/mutation.sh's hold on what it starts, with a stub gremlins that
-# leaves a fake test binary behind, as gremlins v0.6.0 did when a mutant's
-# tests timed out, and as a test that leaves gremlins' process group still
-# can: the test binary, which ignores SIGTERM here, is orphaned. The run is
-# under a caller's flock, as on a shared machine.
+# scripts/mutation.sh: which packages it accepts, how it runs gremlins, and
+# its hold on what it starts, with a stub gremlins that leaves a fake test
+# binary behind, as gremlins v0.6.0 did when a mutant's tests timed out, and
+# as a test that leaves gremlins' process group still can: the test binary,
+# which ignores SIGTERM here, is orphaned. The run is under a caller's
+# flock, as on a shared machine.
 
 setup() {
   GQ="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
@@ -121,4 +122,46 @@ assert_no_orphans() {
   [[ "${status}" -eq 143 ]]
   assert_no_orphans
   flock -n "${lock}" true
+}
+
+@test "mutation.sh refuses a package pattern, and a directory that isn't there, before running gremlins" {
+  # A directory named ... is still a pattern to go.
+  mkdir -p "${repo}/pkg/..."
+  for pkg in ./... ./pkg/... ./missing; do
+    run bash "${GQ}/scripts/mutation.sh" "--packages=${pkg}"
+    [[ "${status}" -eq 2 ]]
+    [[ "${output}" == "mutation.sh: ${pkg} is not a package directory" ]]
+  done
+  # Nor from packages.txt.
+  echo ./missing > mutation_baseline/packages.txt
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 2 ]]
+  [[ ! -e "${STUB_STATE}/args" ]]
+}
+
+@test "mutation.sh refuses an argument it doesn't know" {
+  run bash "${GQ}/scripts/mutation.sh" --packages ./pkg
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == "usage: "* ]]
+  [[ ! -e "${STUB_STATE}/args" ]]
+}
+
+@test "mutation.sh fails when gremlins writes no report" {
+  export STUB_NO_REPORT=1
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" == *"mutation.sh: gremlins wrote no report for ./pkg"* ]]
+  assert_no_orphans
+}
+
+@test "gremlins runs uncached, under the package timeout" {
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  [[ "$(cat "${STUB_STATE}/goflags")" == -count=1 ]]
+  [[ "$(head -2 "${STUB_STATE}/parent")" == $'timeout\n1500' ]]
+
+  export MUTATION_PACKAGE_TIMEOUT=7
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  [[ "$(head -2 "${STUB_STATE}/parent")" == $'timeout\n7' ]]
 }

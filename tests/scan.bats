@@ -1,13 +1,18 @@
 #!/usr/bin/env bats
-# scripts/scan.sh's govulncheck step, sourced from a scratch module, with a
-# stub govulncheck that writes a recorded report: what it publishes is what
-# code scanning's upload accepts. jq checks the reports, independently of
-# the Go that wrote them.
+# scripts/scan.sh, sourced from a scratch module. Its govulncheck step, with
+# a stub govulncheck that writes a recorded report: what it publishes is
+# what code scanning's upload accepts. jq checks the reports, independently
+# of the Go that wrote them. Its gitleaks step, with a stub gitleaks that
+# records its arguments: a match is redacted, and a base that isn't a commit
+# is refused, as gitleaks would report it clean.
 
 setup_file() {
   GQ="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
   export TOOLS_BIN="${BATS_FILE_TMPDIR}/bin"
   (cd "${GQ}" && GOWORK=off go build -o "${TOOLS_BIN}/" ./cmd/sarif)
+  # main's tools_build finds them there.
+  export GOQUALITY_TOOLS_DIR="${TOOLS_BIN}"
+  touch "${TOOLS_BIN}/.built"
 }
 
 setup() {
@@ -91,4 +96,67 @@ govulncheck_writes() { # govulncheck_writes FILE [EXIT_CODE]
   run scan_go "${mod}" root
   [[ "${status}" -eq 0 ]]
   [[ "${lines[0]}" == "$(cd "${mod}" && GOTOOLCHAIN=auto go env GOROOT)/bin" ]]
+}
+
+# gitleaks_records: a stub gitleaks that writes its arguments, one a line,
+# to ${gitleaks_args}.
+gitleaks_records() {
+  gitleaks_args="${BATS_TEST_TMPDIR}/gitleaks-args"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "%s"\n' "${gitleaks_args}" > "${TOOLS_BIN}/gitleaks"
+  chmod +x "${TOOLS_BIN}/gitleaks"
+}
+
+commit() { # commit: a commit in the scratch module's repo, its sha printed
+  git -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m test
+  git rev-parse HEAD
+}
+
+@test "scan_secrets scans the working tree, redacted, with no base" {
+  gitleaks_records
+  base=""
+
+  run scan_secrets
+  [[ "${status}" -eq 0 ]]
+  [[ "$(head -1 "${gitleaks_args}")" == dir ]]
+  grep -Fx -- --redact "${gitleaks_args}"
+  grep -Fx -- "${SCAN_REPORT_DIR}/gitleaks.sarif" "${gitleaks_args}"
+}
+
+@test "scan_secrets scans the commits since the base, redacted" {
+  gitleaks_records
+  git init -q
+  base="$(commit)"
+  commit > /dev/null
+
+  run scan_secrets
+  [[ "${status}" -eq 0 ]]
+  [[ "$(head -1 "${gitleaks_args}")" == git ]]
+  grep -Fx -- --redact "${gitleaks_args}"
+  grep -Fx -A1 -- --log-opts "${gitleaks_args}" | grep -Fx -- "${base}..HEAD"
+}
+
+@test "scan_secrets refuses a base that isn't a commit, without running gitleaks" {
+  gitleaks_records
+  git init -q
+  commit > /dev/null
+  base=1234567890abcdef1234567890abcdef12345678
+
+  run scan_secrets
+  [[ "${status}" -eq 1 ]]
+  [[ "${output}" == "scan.sh: SCAN_BASE_REF ${base} is not a commit here" ]]
+  [[ ! -e "${gitleaks_args}" ]]
+}
+
+@test "scan.sh treats an all-zero SCAN_BASE_REF, a new branch's push, as no base" {
+  gitleaks_records
+  govulncheck_writes "${recorded}"
+  git init -q
+  commit > /dev/null
+  export SCAN_BASE_REF=0000000000000000000000000000000000000000
+
+  run main
+  echo "${output}"
+  [[ "${status}" -eq 0 ]]
+  [[ "$(head -1 "${gitleaks_args}")" == dir ]]
+  [[ -s "${report}" ]]
 }
