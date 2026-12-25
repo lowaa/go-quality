@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -73,6 +74,65 @@ func TestStatusesWithoutVerdictAreNotScored(t *testing.T) {
 	assert.InDelta(t, 75, res.Scores().Packages["."], 0.001, "RUN TIMED OUT is caught; ERRORED, FLAKY, SKIPPED are left out")
 	assert.Equal(t, Counts{Killed: 1, TimedOut: 1, RunTimedOut: 1, Lived: 1, Errored: 1, Flaky: 1, Skipped: 1, NotViable: 1, NotCovered: 1}, res.Packages["."].Counts)
 	assert.Equal(t, map[string]int{".": 1}, res.Errored())
+}
+
+func overMemory(line int) string {
+	return `{"type":"X","status":"ERRORED","reason":"memory_limit","line":` + itoa(line) + `,"column":1}`
+}
+
+func loadMutants(t *testing.T, muts ...string) *Results {
+	t.Helper()
+	mod := t.TempDir()
+	r := filepath.Join(mod, "r.json")
+	writeFile(t, r, `{"schema_version":1,"files":[{"file_name":"c.go","mutations":[`+strings.Join(muts, ",")+`]}]}`)
+	res, err := (&Loader{ModuleDir: mod}).Load([]*Spec{{".", r}})
+	require.NoError(t, err)
+	return res
+}
+
+func TestOverTheMemoryLimitIsCaught(t *testing.T) {
+	res := loadMutants(t, mut("X", "KILLED", 1, 1), mut("X", "LIVED", 2, 1), overMemory(3), mut("X", "ERRORED", 4, 1),
+		`{"type":"X","status":"ERRORED","reason":"signal","line":5,"column":1}`)
+
+	assert.Equal(t, Counts{Killed: 1, Lived: 1, OverMemory: 1, Errored: 2}, res.Packages["."].Counts)
+	assert.InDelta(t, 66.667, res.Scores().Packages["."], 0.001, "(killed+over memory)/(those+lived)")
+	assert.Equal(t, map[string]int{".": 1}, res.OverMemory())
+	assert.Equal(t, map[string]int{".": 2}, res.Errored(), "any other reason is no verdict")
+	assert.Empty(t, loadMutants(t, mut("X", "KILLED", 1, 1)).OverMemory())
+}
+
+func TestCheckMemoryLimit(t *testing.T) {
+	killed, lived, timedOut := mut("X", "KILLED", 1, 1), mut("X", "LIVED", 2, 1), mut("X", "TIMED OUT", 3, 1)
+	notCovered := mut("X", "NOT COVERED", 4, 1)
+	tests := map[string]struct {
+		muts []string
+		low  string
+	}{
+		"none over":                   {[]string{killed}, ""},
+		"nothing decided":             {[]string{notCovered}, ""},
+		"half over":                   {[]string{overMemory(5), killed}, ""},
+		"half over, others count too": {[]string{overMemory(5), overMemory(6), lived, timedOut}, ""},
+		"every one over":              {[]string{overMemory(5)}, ". (1 of 1)"},
+		"most over":                   {[]string{overMemory(5), overMemory(6), killed}, ". (2 of 3)"},
+		"undecided don't dilute":      {[]string{overMemory(5), notCovered, notCovered}, ". (1 of 1)"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			err := loadMutants(t, tt.muts...).CheckMemoryLimit()
+			if tt.low == "" {
+				assert.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, "went over the memory limit in "+tt.low+",")
+			assert.ErrorContains(t, err, "raise MUTATION_TEST_MEMORY")
+		})
+	}
+}
+
+func TestCheckMemoryLimitNamesEachPackageInOrder(t *testing.T) {
+	over := &Package{Counts: Counts{OverMemory: 2}}
+	res := &Results{Packages: map[string]*Package{"./c": over, "./a": over, "./b": {Counts: Counts{Killed: 1}}}}
+	assert.ErrorContains(t, res.CheckMemoryLimit(), "in ./a (2 of 2), ./c (2 of 2),")
 }
 
 func TestNotViableIsNotScored(t *testing.T) {

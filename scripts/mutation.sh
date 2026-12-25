@@ -189,6 +189,10 @@ out="$(realpath "${out}")"
 # deadline can inflate the score by timing out survivors.
 timeout_coefficient="${MUTATION_TIMEOUT_COEFFICIENT:-10}"
 workers="${MUTATION_WORKERS:-$(($(nproc) < 4 ? $(nproc) : 4))}"
+# For each mutant's whole process group: go test, the compiler, the linker
+# and the test binary. A mutant can make a loop that allocates without end,
+# and take the machine down within its timeout.
+test_memory="${MUTATION_TEST_MEMORY:-2G}"
 
 # Every mutator is named, so a gremlins upgrade that changes its defaults
 # can't change every consumer's baseline.
@@ -244,7 +248,8 @@ mutate_module() {
     start_session "${json%.json}.log" env -C "${mod}" GOFLAGS=-count=1 \
       timeout "${MUTATION_PACKAGE_TIMEOUT:-1500}" \
       "${TOOLS_BIN}/gremlins" unleash --workers "${workers}" \
-      --timeout-coefficient "${timeout_coefficient}" "${mutators[@]}" \
+      --timeout-coefficient "${timeout_coefficient}" \
+      --test-memory-limit "${test_memory}" "${mutators[@]}" \
       --coverpkg "${pkg}" -o "${json}" "${pkg}"
     rc=0
     wait "${session}" || rc=$?
@@ -254,6 +259,11 @@ mutate_module() {
     ((rc == 0)) || {
       cat "${json%.json}.log" >&2
       echo "mutation.sh: ${name}: gremlins failed or timed out on ${pkg}" >&2
+      # With every mutant over the limit, gremlins reports only that none
+      # reached a verdict.
+      if grep -qE '"reason": *"memory_limit"' "${json}" 2> /dev/null; then
+        echo "mutation.sh: ${name}: mutants of ${pkg} went over the memory limit, ${test_memory}: if its build or tests need more than that, raise MUTATION_TEST_MEMORY" >&2
+      fi
       exit 2
     }
     [[ -f "${json}" ]] || {

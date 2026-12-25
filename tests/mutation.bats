@@ -183,6 +183,24 @@ assert_no_orphans() {
   [[ "$(head -2 "${STUB_STATE}/parent")" == $'timeout\n7' ]]
 }
 
+@test "each mutant has a memory limit: 2G, or goquality.env's MUTATION_TEST_MEMORY" {
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -Fx -A1 -- --test-memory-limit "${STUB_STATE}/args")" == $'--test-memory-limit\n2G' ]]
+
+  echo 'MUTATION_TEST_MEMORY=5G' > goquality.env
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 0 ]]
+  [[ "$(grep -Fx -A1 -- --test-memory-limit "${STUB_STATE}/args")" == $'--test-memory-limit\n5G' ]]
+}
+
+@test "a failed gremlins run blames the memory limit only when mutants went over it" {
+  export STUB_EXIT=1
+  run bash "${GQ}/scripts/mutation.sh"
+  [[ "${status}" -eq 2 ]]
+  [[ "${output}" != *MUTATION_TEST_MEMORY* ]]
+}
+
 @test "mutation.sh exits 2 when packages.txt lists nothing, but score.txt has entries" {
   printf '# scores\n./pkg 90.0\n' > mutation_baseline/score.txt
   for list in empty missing; do
