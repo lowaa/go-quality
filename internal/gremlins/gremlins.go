@@ -19,22 +19,35 @@ import (
 // build time, while RunTimedOut comes from the test binary itself.
 type Counts struct {
 	Killed, Lived, TimedOut, RunTimedOut int
+	// OverMemory went past --test-memory-limit. It is caught too: only the
+	// limit keeps a mutant that allocates without end from a timeout.
+	OverMemory int
 	// No verdict: NotCovered (no test runs the line), NotViable (it doesn't
 	// build), Errored (the tests crashed, were killed or didn't start),
 	// Flaky (only under --confirm-kills) and Skipped (a //nomutant directive).
 	NotCovered, NotViable, Errored, Flaky, Skipped int
 }
 
+func (c *Counts) caught() int {
+	return c.Killed + c.TimedOut + c.RunTimedOut + c.OverMemory
+}
+
+func (c *Counts) decided() int { return c.caught() + c.Lived }
+
 // Score counts only the mutants the tests decided; ok is false when there
 // were none.
 func (c *Counts) Score() (float64, bool) {
-	caught := c.Killed + c.TimedOut + c.RunTimedOut
-	decided := caught + c.Lived
-	if decided == 0 {
+	if c.decided() == 0 {
 		return 0, false
 	}
-	return 100 * float64(caught) / float64(decided), true
+	return 100 * float64(c.caught()) / float64(c.decided()), true
 }
+
+// memoryLimitTooLow is whether most decided mutants went over the memory
+// limit: then the unmutated build or tests need more than it, and the score
+// says nothing. Not only when all did: gremlins polls the memory, so a short
+// run can pass a limit it exceeds.
+func (c *Counts) memoryLimitTooLow() bool { return 2*c.OverMemory > c.decided() }
 
 type Survivor struct {
 	File         string
@@ -74,6 +87,10 @@ type Results struct {
 // only when a field is removed or changes meaning, which could change a score.
 const schemaVersion = 1
 
+// reasonMemoryLimit is the reason of an ERRORED mutant that went past
+// --test-memory-limit.
+const reasonMemoryLimit = "memory_limit"
+
 type report struct {
 	SchemaVersion int `json:"schema_version"`
 	Files         []struct {
@@ -81,6 +98,7 @@ type report struct {
 		Mutations []struct {
 			Type   string `json:"type"`
 			Status string `json:"status"`
+			Reason string `json:"reason"`
 			Line   int    `json:"line"`
 			Column int    `json:"column"`
 		} `json:"mutations"`
@@ -156,7 +174,7 @@ func (l *Loader) readReport(file string, pkg *Package) error {
 	for _, f := range rep.Files {
 		for _, m := range f.Mutations {
 			s := &Survivor{File: path.Join(dir, f.FileName), Line: m.Line, Column: m.Column, Type: m.Type}
-			if err := pkg.record(m.Status, s); err != nil {
+			if err := pkg.record(m.Status, m.Reason, s); err != nil {
 				return fmt.Errorf("report %s: %w", file, err)
 			}
 		}
@@ -164,7 +182,7 @@ func (l *Loader) readReport(file string, pkg *Package) error {
 	return nil
 }
 
-func (p *Package) record(status string, s *Survivor) error {
+func (p *Package) record(status, reason string, s *Survivor) error {
 	switch status {
 	case "KILLED":
 		p.Counts.Killed++
@@ -180,7 +198,11 @@ func (p *Package) record(status string, s *Survivor) error {
 	case "NOT VIABLE":
 		p.Counts.NotViable++
 	case "ERRORED":
-		p.Counts.Errored++
+		if reason == reasonMemoryLimit {
+			p.Counts.OverMemory++
+		} else {
+			p.Counts.Errored++
+		}
 	case "FLAKY":
 		p.Counts.Flaky++
 	case "SKIPPED":
@@ -229,6 +251,34 @@ func (r *Results) Errored() map[string]int {
 		}
 	}
 	return out
+}
+
+// OverMemory lists, by package name, how many mutants went over the memory
+// limit.
+func (r *Results) OverMemory() map[string]int {
+	out := map[string]int{}
+	for name, p := range r.Packages {
+		if p.Counts.OverMemory > 0 {
+			out[name] = p.Counts.OverMemory
+		}
+	}
+	return out
+}
+
+// CheckMemoryLimit fails when the memory limit was too low for a package, as
+// its mutants would all look caught.
+func (r *Results) CheckMemoryLimit() error {
+	var low []string
+	for name, p := range r.Packages {
+		if p.Counts.memoryLimitTooLow() {
+			low = append(low, fmt.Sprintf("%s (%d of %d)", name, p.Counts.OverMemory, p.Counts.decided()))
+		}
+	}
+	if len(low) == 0 {
+		return nil
+	}
+	sort.Strings(low)
+	return fmt.Errorf("most mutants went over the memory limit in %s, so the score means nothing: raise MUTATION_TEST_MEMORY, or, where the mutants do allocate without end, mark them //nomutant", strings.Join(low, ", "))
 }
 
 func (r *Results) Unscored() []string {

@@ -203,6 +203,34 @@ func TestMutationListsErrored(t *testing.T) {
 	assert.Contains(t, out, "Survivors\n  none\n")
 }
 
+func overMemory(line int) string {
+	return strings.Replace(mut("ERRORED", line), `"line"`, `"reason":"memory_limit","line"`, 1)
+}
+
+func TestMutationListsOverMemory(t *testing.T) {
+	e := newEnv(t)
+	e.write(t, "baseline.txt", "./b 100.0\n")
+	rep := e.report(t, "b.json", mut("KILLED", 1), overMemory(2))
+
+	code, out, _ := e.mutate("check", "./b="+rep)
+	assert.Equal(t, 0, code)
+	assert.Contains(t, out, "./b: 1 mutants went over the memory limit (MUTATION_TEST_MEMORY), counted as caught\n")
+	assert.NotContains(t, out, "ERRORED")
+}
+
+func TestMutationMemoryLimitTooLowExits2AndWritesNothing(t *testing.T) {
+	e := newEnv(t)
+	orig := "./b 50.0\n"
+	e.write(t, "baseline.txt", orig)
+	rep := e.report(t, "b.json", mut("KILLED", 1), overMemory(2), overMemory(3))
+	for _, mode := range []string{"check", "prune", "rebaseline"} {
+		code, _, errOut := e.mutate(mode, "./b="+rep)
+		assert.Equal(t, 2, code, mode)
+		assert.Contains(t, errOut, "raise MUTATION_TEST_MEMORY", mode)
+		assert.Equal(t, orig, e.read(t), mode)
+	}
+}
+
 func TestMutationErrorsExit2(t *testing.T) {
 	e := newEnv(t)
 	e.write(t, "baseline.txt", "./b 100.0\n")

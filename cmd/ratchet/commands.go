@@ -81,6 +81,10 @@ func (a *app) mutation(args []string) (int, error) {
 		return exitError, err
 	}
 	a.writeSurvivors(res)
+	// In every mode: a rebaseline would record the meaningless score.
+	if err := res.CheckMemoryLimit(); err != nil {
+		return exitError, err
+	}
 	return a.execute(&job{
 		common:    &common,
 		rules:     &ratchet.Rules{Tolerance: 2.0, Floor: 80, NewFails: common.newFails(), Absent: res.AbsentPolicy(common.module)},
@@ -97,6 +101,10 @@ func (a *app) writeSurvivors(res *gremlins.Results) {
 	errored := res.Errored()
 	for _, name := range slices.Sorted(maps.Keys(errored)) {
 		_, _ = fmt.Fprintf(a.stdout, "%s: %d mutants ERRORED, left out of the score\n", name, errored[name])
+	}
+	overMemory := res.OverMemory()
+	for _, name := range slices.Sorted(maps.Keys(overMemory)) {
+		_, _ = fmt.Fprintf(a.stdout, "%s: %d mutants went over the memory limit (MUTATION_TEST_MEMORY), counted as caught\n", name, overMemory[name])
 	}
 	_, _ = fmt.Fprintln(a.stdout, "Survivors")
 	survivors := res.Survivors()
