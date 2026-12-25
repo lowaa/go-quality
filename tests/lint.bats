@@ -72,17 +72,20 @@ package() { # package DIR NAME
 }
 
 # clean_repo: a git repo lint.sh passes, with a shell script so that shfmt
-# and shellcheck run too.
+# and shellcheck run too. Its files are added, as a developer's global git
+# ignore could otherwise hide them from lint.sh.
 clean_repo() {
   printf '// Package widget is a scratch module for lint.sh.\npackage widget\n' > "${mod}/widget.go"
   printf '#!/usr/bin/env bash\necho "$1"\n' > "${mod}/run.sh"
   git -C "${mod}" init -q
+  git -C "${mod}" add -f .
 }
 
 # plant FILE CONTENT: one finding, in an otherwise clean repo.
 plant() {
   clean_repo
   printf '%s\n' "$2" > "${mod}/$1"
+  git -C "${mod}" add -f "$1"
 }
 
 # lint_fails_with TOOL: lint.sh failed, on that tool alone.
