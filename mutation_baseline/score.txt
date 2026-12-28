@@ -6,7 +6,7 @@
 ./cmd/sarif 100.0
 ./internal/coverage 90.9
 ./internal/gosrc 100.0
-./internal/gremlins 97.4
+./internal/gremlins 97.9
 ./internal/health 88.6
-./internal/ratchet 89.5
+./internal/ratchet 93.0
 ./internal/sarif 100.0
