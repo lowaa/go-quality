@@ -318,6 +318,23 @@ func TestCoverageNewPackageNamedAndOptInFails(t *testing.T) {
 	assert.NotContains(t, out, "No baseline entry")
 }
 
+func TestNewFailHintOnlyWhenNewPackageFailsTheRun(t *testing.T) {
+	for name, tc := range map[string]struct{ policy, baseline string }{
+		"new fails, but every package has an entry": {"fail", ". 100.0\n./b 100.0\ntotal 50.0\n"},
+		"a new package, but new only warns":         {"warn", "./b 100.0\ntotal 50.0\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.write(t, "baseline.txt", tc.baseline)
+			code, out, _ := e.exec("coverage", "--module", e.dir, "--baseline", e.baseline, "--mode", "check", "--new", tc.policy, "--profile", e.profile(t, 1, 0))
+			assert.Equal(t, 1, code)
+			assert.Regexp(t, `\./b\s+100\.0\s+0\.0\s+REGRESSED`, out)
+			assert.Contains(t, out, "FAIL: regression")
+			assert.NotContains(t, out, "--new fail")
+		})
+	}
+}
+
 func TestMutationNewPackageNamedAndOptInFails(t *testing.T) {
 	e := newEnv(t)
 	e.write(t, "baseline.txt", "./b 50.0\n")
